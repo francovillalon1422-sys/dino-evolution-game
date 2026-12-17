@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Rex Evolution 3D &mdash; Devora y Evoluciona</title>
+<title>Rex Evolution — Prehistoric World V2</title>
 
 <!-- PWA: instalable desde el navegador (Agregar a pantalla de inicio) -->
 <link rel="manifest" href="manifest.json">
@@ -460,7 +460,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>🦖 REX EVOLUTION 3D</h1>
+    <h1>🦖 REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V2 PREVIEW</p>
     <p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -485,7 +485,7 @@
       <button class="species-card" data-species="ptera"><span class="species-swatch" style="background:#c08fbc"></span><b>Pteranodon</b><span>Reptil volador</span></button>
     </div>
 
-    <div id="skin-picker"></div>
+    <div id="skin-picker"></div><label style="font-size:12px;color:#ddd">Calidad gráfica <select id="graphics-quality" style="padding:5px;background:#1c3627;color:white;border:1px solid #64836a;border-radius:6px"><option value="auto">Automática</option><option value="low">Baja (móvil)</option><option value="high">Alta</option></select></label>
 
     <ul>
       <li><b>Mover:</b> WASD/Flechas (o el joystick táctil en móvil)</li>
@@ -636,7 +636,10 @@ const TARGET_HFOV_DEG = 78;
 function resizeRenderer() {
   const w = container.clientWidth, h = container.clientHeight;
   const aspect = w / h;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const quality=document.getElementById('graphics-quality')?.value||'auto';
+  const low=quality==='low'||(quality==='auto'&&window.matchMedia('(pointer: coarse)').matches);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,low?1.15:2));
+  renderer.shadowMap.enabled=!low;
   renderer.setSize(w, h);
   camera.aspect = aspect;
 
@@ -647,6 +650,7 @@ function resizeRenderer() {
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resizeRenderer);
+document.getElementById('graphics-quality').addEventListener('change',resizeRenderer);
 resizeRenderer();
 
 // Luces: hemisferio (rebote de cielo/suelo) + direccional tipo "sol" con sombra
@@ -1774,7 +1778,7 @@ function update(dt) {
   // --- Movimiento del jugador ---
   const levelDef = PLAYER_LEVELS[player.level];
   const { dx, dy } = getInputVector();
-  const ACCEL = 60;
+  const ACCEL = world.active() ? levelDef.maxSpeed * 7 : 60;
   const FRICTION = 6;
 
   const boost = world.active() && dashActive ? (selectedSpecies==='raptor'?1.65:1.25) : 1;
@@ -1803,7 +1807,7 @@ function update(dt) {
     const odx = player.x - o.x, ody = player.y - o.y;
     const od = Math.hypot(odx, ody);
     const minDist = levelDef.radius + o.radius;
-    if (od < minDist && od > 0.0001) {
+    if (!levelDef.flying && od < minDist && od > 0.0001) {
       const nx = odx / od, ny = ody / od;
       player.x += nx * (minDist - od);
       player.y += ny * (minDist - od);
@@ -1985,8 +1989,8 @@ function registerEat(basePoints, baseXp, x, y, color, big) {
 // ================================================================
 function gainXP(amount) {
   player.xp += amount;
-  const levelDef = PLAYER_LEVELS[player.level];
-  if (player.level < MAX_LEVEL && player.xp >= levelDef.xpToNext) {
+  while (player.level < MAX_LEVEL && player.xp >= PLAYER_LEVELS[player.level].xpToNext) {
+    const levelDef=PLAYER_LEVELS[player.level];
     player.xp -= levelDef.xpToNext;
     player.level++;
     sfxLevelUp();
@@ -2051,22 +2055,23 @@ function updateComboUI(multiplier) {
 }
 
 function updateAbilityHUD(dashActive) {
+  const ability=world.active()?({rex:'RUGIDO FEROZ',raptor:'ATAQUE VELOZ',trike:'EMBESTIDA',spino:'MORDISCO',anky:'GOLPE DE COLA',brachio:'PISOTÓN',ptera:'ATAQUE EN PICADA'}[selectedSpecies]||'MORDISCO FEROZ'):'MORDISCO FEROZ';
   if (dashActive) {
     dashPanel.classList.remove('ready');
     dashBarFill.style.width = '100%';
     dashBarFill.style.background = 'linear-gradient(90deg, #ff9d4d, #ff5252)';
-    document.getElementById('dash-label').textContent = '¡MORDISCO FEROZ ACTIVO!';
+    document.getElementById('dash-label').textContent = '¡'+ability+' ACTIVO!';
   } else if (dashCooldownTimer > 0) {
     dashPanel.classList.remove('ready');
-    const pct = 100 - (dashCooldownTimer / DASH_COOLDOWN) * 100;
+    const pct = 100 - (dashCooldownTimer / (world.active()&&selectedSpecies==='anky'?7:DASH_COOLDOWN)) * 100;
     dashBarFill.style.width = `${clamp(pct, 0, 100)}%`;
     dashBarFill.style.background = 'linear-gradient(90deg, #4dd6ff, #7CFC7C)';
-    document.getElementById('dash-label').textContent = 'MORDISCO FEROZ — recargando';
+    document.getElementById('dash-label').textContent = ability+' — recargando';
   } else {
     dashPanel.classList.add('ready');
     dashBarFill.style.width = '100%';
     dashBarFill.style.background = 'linear-gradient(90deg, #4dd6ff, #7CFC7C)';
-    document.getElementById('dash-label').textContent = 'MORDISCO FEROZ — ESPACIO';
+    document.getElementById('dash-label').textContent = ability+' — ESPACIO';
   }
 }
 
@@ -2275,7 +2280,8 @@ world.bind({
   onNest(){world.buildNest(player)},
   onScent(){world.scent(player)}
 });
-window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;wantDash=false});
+window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;wantDash=false;resetJoystick()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&world.active())world.save(player,score)});
 // Estado inicial: el juego no corre hasta pulsar "Comenzar"
 running = false;
 player = { x: ARENA_WIDTH / 2, y: ARENA_DEPTH / 2, vx: 0, vy: 0, level: 1, xp: 0, lives: MAX_LIVES, angle: 0, trail: [], mesh: null };
