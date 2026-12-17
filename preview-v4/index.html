@@ -497,7 +497,8 @@
       <li><b>Arcade:</b> evoluciona hasta el Volador Ápex. <b>Supervivencia:</b> busca agua, alimento y fósiles; el Triceratops come plantas y usa su embestida para defenderse.</li>
     </ul>
 
-    <div id="leaderboard-panel">
+    <details class="menu-help"><summary>Controles y objetivos</summary><p>WASD o flechas para moverse, espacio para habilidad. En móvil: joystick y botón de ataque. Busca agua, alimento y fósiles en supervivencia. Usa Cámara para cambiar perspectiva.</p></details>
+  <div id="leaderboard-panel">
       <b>🏆 Mejores puntuaciones</b>
       <ol id="leaderboard-list"></ol>
     </div>
@@ -614,6 +615,7 @@ function disposeObject3D(root) {
 function disposePlayerMesh(mesh) {
   if (!mesh) return;
   if (mesh.isRealModel) {
+    mesh.mixer?.stopAllAction();
     mesh.group.traverse((child) => {
       if (child.isMesh && child.material) {
         const mats = Array.isArray(child.material) ? child.material : [child.material];
@@ -649,7 +651,7 @@ function resizeRenderer() {
   const aspect = w / h;
   const quality=document.getElementById('graphics-quality')?.value||'auto';
   const low=quality==='low'||(quality==='auto'&&window.matchMedia('(pointer: coarse)').matches);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,low?1.15:2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,low?1:1.65));
   renderer.shadowMap.enabled=!low;
   renderer.setSize(w, h);
   camera.aspect = aspect;
@@ -1196,10 +1198,16 @@ function buildDinoGroup(palette, variant, detail) {
   const legTopR = isQuad ? 0.2 : 0.16;
   const legBotR = isQuad ? 0.25 : 0.2;
 
-  function buildLeg(x, z) {
-    const leg = addMesh(new THREE.CylinderGeometry(legTopR, legBotR, legTopY, 6), matDark, x, legTopY / 2, z);
-    addMesh(new THREE.SphereGeometry(legBotR * 1.05, 6, 4), matDark, x, legTopY * 0.09, z + legBotR * 0.7).scale.set(1, 0.5, 1.3);
-    return leg;
+  function buildLeg(x,z){
+    const pivot=new THREE.Group();pivot.position.set(x,legTopY,z);group.add(pivot);
+    function limb(geo,mat,px,py,pz){const m=new THREE.Mesh(geo,mat);m.position.set(px,py,pz);m.castShadow=true;m.receiveShadow=true;pivot.add(m);return m}
+    const aquatic=['marine','plesio'].includes(variant);
+    if(aquatic){const fin=limb(new THREE.SphereGeometry(.42,10,7),matDark,0,-legTopY*.45,z>0?.35:-.35);fin.scale.set(.65,.23,2.1);return pivot;}
+    limb(new THREE.SphereGeometry(legTopR*1.5,10,8),matBody,0,-legTopY*.25,0).scale.set(1,legTopY*.43/(legTopR*1.5),.9);
+    limb(new THREE.CylinderGeometry(legTopR*.78,legBotR*.7,legTopY*.48,9),matDark,-.055,-legTopY*.7,0).rotation.z=-.12;
+    limb(new THREE.SphereGeometry(legBotR,10,6),matDark,.1,-legTopY*.93,0).scale.set(1.45,.48,1);
+    for(let k=-1;k<=1;k++){const toe=limb(new THREE.ConeGeometry(.055,.17,5),matLight,.28,-legTopY*.96,k*.1);toe.rotation.z=-Math.PI/2}
+    return pivot;
   }
 
   let legL, legR, legFL, legFR;
@@ -1252,12 +1260,14 @@ function buildDinoGroup(palette, variant, detail) {
   // --- Alas (solo el volador): pivote en la raíz para que el aleteo gire desde el hombro ---
   let wingL = null, wingR = null;
   if (isFlyer) {
-    const wingGeo = new THREE.BoxGeometry(0.08, 0.5, 1.9, 1, 1, 1);
-    wingGeo.translate(0, 0, 0.95); // desplaza el pivote a la raíz del ala
-    wingR = addTorso(wingGeo, matDark, -0.1, bodyY + 0.15, 0.15);
+    const wingGeo=new THREE.BufferGeometry();
+    wingGeo.setAttribute('position',new THREE.Float32BufferAttribute([.4,0,0,.55,0,.9,-.4,-.12,2.4,-.75,-.08,1.2,-.65,0,.05],3));
+    wingGeo.setIndex([0,1,3,1,2,3,0,3,4]);wingGeo.computeVertexNormals();
+    const wingMat=matDark.clone();wingMat.side=THREE.DoubleSide;
+    wingR = addTorso(wingGeo, wingMat, -0.1, bodyY + 0.15, 0.15);
     wingR.rotation.x = -0.15;
     const wingGeoL = wingGeo.clone();
-    wingL = addTorso(wingGeoL, matDark, -0.1, bodyY + 0.15, -0.15);
+    wingL = addTorso(wingGeoL, wingMat, -0.1, bodyY + 0.15, -0.15);
     wingL.scale.z = -1;
     wingL.rotation.x = 0.15;
   }
@@ -1357,7 +1367,9 @@ function buildDinoGroup(palette, variant, detail) {
   }
 
   // Mandíbula/hocico (pico alargado y sin dientes en el volador)
-  addTorso(new THREE.BoxGeometry(isFlyer ? 0.85 : 0.55, 0.2, isFlyer ? 0.2 : 0.34), matDark, headX + (isFlyer ? 0.65 : 0.45) * headScale, headY - 0.2, 0);
+  const snoutLen=isFlyer?.66:variant==='spino'||variant==='marine'?.72:.44;
+  addTorso(new THREE.SphereGeometry(.45,12,8),matBody,headX+snoutLen*.6,headY-.035,0).scale.set(snoutLen/.45,.56,isFlyer?.28:.74);
+  const jaw=addTorso(new THREE.SphereGeometry(.36,12,8),matDark,headX+snoutLen*.72,headY-.25,0);jaw.scale.set(snoutLen/.36,.37,isFlyer?.35:.83);
 
   // Dientes (depredadores bípedos y el gigante)
   if (variant === 'rex' || variant === 'giant' || variant === 'raptor') {
@@ -1393,7 +1405,7 @@ function buildDinoGroup(palette, variant, detail) {
     addTorso(new THREE.SphereGeometry(0.14, 5, 4), spotMat, sx, bodyY + Math.sin(i) * 0.1, sz).scale.set(1, 0.4, 1);
   }
 
-  return { group, legL, legR, legFL, legFR, wingL, wingR, tail, torsoGroup, head };
+  return { group, legL, legR, legFL, legFR, wingL, wingR, tail, torsoGroup, head,jaw };
 }
 
 function buildPickupMesh() {
@@ -2118,11 +2130,11 @@ function worldToScreen(x, y, z) {
 }
 
 function animateDino(entityMesh, wobble, radius, baseHeight) {
-  entityMesh.legL.rotation.x = Math.sin(wobble) * 0.5;
-  entityMesh.legR.rotation.x = Math.sin(wobble + Math.PI) * 0.5;
+  entityMesh.legL.rotation.z = Math.sin(wobble) * 0.36;
+  entityMesh.legR.rotation.z = Math.sin(wobble + Math.PI) * 0.36;
   // Cuadrúpedos (triceratops): las patas delanteras se mueven en diagonal con las traseras opuestas
-  if (entityMesh.legFL) entityMesh.legFL.rotation.x = Math.sin(wobble + Math.PI) * 0.4;
-  if (entityMesh.legFR) entityMesh.legFR.rotation.x = Math.sin(wobble) * 0.4;
+  if (entityMesh.legFL) entityMesh.legFL.rotation.z = Math.sin(wobble + Math.PI) * 0.3;
+  if (entityMesh.legFR) entityMesh.legFR.rotation.z = Math.sin(wobble) * 0.3;
   // Aleteo de alas (volador): oscilación más rápida que el ciclo de andar
   if (entityMesh.wingL) {
     const flap = Math.sin(wobble * 3) * 0.55;
@@ -2131,6 +2143,7 @@ function animateDino(entityMesh, wobble, radius, baseHeight) {
   }
   if(entityMesh.tail)entityMesh.tail.rotation.x=Math.sin(wobble*.55)*.12;
   if(entityMesh.head)entityMesh.head.rotation.z=Math.sin(wobble*.5)*.045;
+  if(entityMesh.jaw)entityMesh.jaw.rotation.z=-Math.max(0,Math.sin(wobble*.24))*.08;
   entityMesh.group.position.y = (baseHeight || 0) + Math.sin(wobble) * radius * 0.05;
 }
 

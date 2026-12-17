@@ -86,12 +86,6 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     const rng=seeded(state.seed);
     for(let row=0;row<2;row++)for(let col=0;col<3;col++){
       const cx=width*(col+0.5)/3,cy=height*(row*.5+.25),r=REGIONS[row*3+col];
-      for(let j=0;j<0;j++){
-        const x=cx+(rng()-.5)*width/3*.9,y=cy+(rng()-.5)*height*.44;
-        if(r.key==='oceano')continue;
-        const tall=r.key==='montana'||r.key==='nevado',h=tall?2+rng()*5:1+rng()*2;
-        const m=new THREE.Mesh(new THREE.ConeGeometry(tall?2.5:1,h,6),new THREE.MeshStandardMaterial({color:tall?0x84928d:r.key==='desierto'?0x9b8157:0x315a36,roughness:1}));m.position.set(worldX(x),h/2,worldZ(y));scene.add(m);scenery.push(m);
-      }
       // Ocean and decorative vegetation are rendered by the graphics module.
       for(const [kind,ox,oy] of [['water',-8,-6],['food',8,6],['food',-8,8],['fossil',8,-7]]){
         let x=cx+ox+(rng()-.5)*6,y=cy+oy+(rng()-.5)*6;

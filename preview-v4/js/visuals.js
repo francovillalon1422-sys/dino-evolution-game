@@ -34,7 +34,7 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height}){
     vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader:'varying vec3 vDir;uniform vec3 horizon,zenith,sunColor,sunDir;void main(){vec3 d=normalize(vDir);float h=smoothstep(-.12,.75,d.y);vec3 c=mix(horizon,zenith,h);float s=max(0.,dot(d,sunDir));c+=sunColor*(pow(s,95.)*.35+smoothstep(.998,.9994,s)*.9);gl_FragColor=vec4(c,1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
   }));sky.material.fragmentShader=sky.material.fragmentShader.replace('; #include',';\n#include');sky.frustumCulled=false;sky.renderOrder=-10;scene.add(sky);
-  const horizon=new T.Color(),zenith=new T.Color(),sunTint=new T.Color();
+  const horizon=new T.Color(),zenith=new T.Color(),sunTint=new T.Color();const dayHorizon=new T.Color(0xb5cdb6),warmHorizon=new T.Color(0xe7b181),dayZenith=new T.Color(0x477ca6),daySun=new T.Color(0xffe2b1);
   const nature=new T.Group();scene.add(nature);
   const dummy=new T.Object3D();
   function batch(geometry,material,items){
@@ -75,13 +75,14 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height}){
   const dustGeo=new T.BufferGeometry(),dustArr=new Float32Array(64*3);dustGeo.setAttribute('position',new T.BufferAttribute(dustArr,3));
   const dust=new T.Points(dustGeo,new T.PointsMaterial({color:0xcbb994,size:.27,transparent:true,opacity:.54,depthWrite:false}));dust.frustumCulled=false;dust.visible=false;scene.add(dust);const dustState=Array.from({length:64},()=>({life:0,x:0,y:0,z:0,vx:0,vz:0}));let slot=0,dustClock=0;
   const ringGeo=new T.RingGeometry(.7,1,24);const rings=Array.from({length:8},()=>{const m=new T.Mesh(ringGeo,new T.MeshBasicMaterial({color:0xd4f4ff,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;scene.add(m);m.visible=false;return {m,life:0}});let ringSlot=0;
-  const printGeo=new T.PlaneGeometry(.42,.65);const prints=Array.from({length:24},()=>{const m=new T.Mesh(printGeo,new T.MeshBasicMaterial({color:0x201d15,transparent:true,opacity:.18,depthWrite:false}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return {m,life:0}});let printSlot=0,footClock=0;
+  const footCanvas=document.createElement('canvas');footCanvas.width=footCanvas.height=64;const footCtx=footCanvas.getContext('2d');footCtx.fillStyle='#ffffff';footCtx.beginPath();footCtx.ellipse(32,39,11,13,0,0,Math.PI*2);footCtx.fill();for(const [x,y,r] of [[14,20,-.55],[32,13,0],[50,20,.55]]){footCtx.beginPath();footCtx.ellipse(x,y,6,15,r,0,Math.PI*2);footCtx.fill()}const footTexture=new T.CanvasTexture(footCanvas);
+  const printGeo=new T.PlaneGeometry(.55,.75);const prints=Array.from({length:24},()=>{const m=new T.Mesh(printGeo,new T.MeshBasicMaterial({color:0x201d15,map:footTexture,transparent:true,opacity:.18,depthWrite:false}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return {m,life:0}});let printSlot=0,footClock=0;
   function reset(){for(const d of dustState)d.life=0;for(const r of [...rings,...prints]){r.life=0;r.m.visible=false}dust.visible=false;rain.visible=false;footClock=0;dustClock=0}
   function tick(dt,{camera,player,speed=0,age=0,weather='',running=false,aquatic=false,arcade=false,spectator=false}){
     const t=age;const day=arcade||!running?1:.5+.5*Math.cos(t*Math.PI/90);
     const warm=Math.pow(1-Math.abs(day-.55)*1.8,3);
-    horizon.set(0x344754).lerp(new T.Color(0xb5cdb6),day).lerp(new T.Color(0xe7b181),clamp(warm*.35,0,.35));
-    zenith.set(0x0a1730).lerp(new T.Color(0x477ca6),day);sunTint.set(0xa4c4ff).lerp(new T.Color(0xffe2b1),day);
+    horizon.set(0x344754).lerp(dayHorizon,day).lerp(warmHorizon,clamp(warm*.35,0,.35));
+    zenith.set(0x0a1730).lerp(dayZenith,day);sunTint.set(0xa4c4ff).lerp(daySun,day);
     sky.position.copy(camera.position);sky.material.uniforms.horizon.value.copy(horizon);sky.material.uniforms.zenith.value.copy(zenith);sky.material.uniforms.sunColor.value.copy(sunTint);
     sun.color.copy(sunTint);sun.intensity=mix(.16,2.25,day);hemi.intensity=mix(.45,1.5,day);scene.fog.color.copy(horizon);scene.fog.near=weather==='Niebla'?15:weather==='Tormenta'?20:34;scene.fog.far=weather==='Niebla'?45:weather==='Tormenta'?65:132;
     const px=player.position.x,pz=player.position.z;sun.target.position.set(px,0,pz);sun.position.set(px+24,45,pz+15);sun.target.updateMatrixWorld();
