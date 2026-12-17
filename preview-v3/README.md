@@ -1,0 +1,3 @@
+# Rex Evolution V3 — vista previa experimental
+
+25 especies (modelos nuevos procedurales, varios comparten arquetipo), 6 regiones, mapa ampliado, filtros de familia y época, océano superficial con velocidad diferenciada, vuelo, cámaras, manadas y territorios básicos, más funciones de V2. Decorado procedural por semilla, no terreno físico ni simulación submarina completa. La manada no se restaura al continuar. No incluye multijugador, servidor, ranking global ni genética avanzada. Validación sintáctica y 29 comprobaciones lógicas, falta navegador real y prueba táctil. V1/V2 permanecen intactas.
