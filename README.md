@@ -56,25 +56,21 @@ python -m http.server 8000
 
 Y abrir `http://localhost:8000/` en el navegador.
 
-## V2 — modos y supervivencia (rama de desarrollo)
+## V2 — Prehistoric World (vista previa)
 
-- Arcade conserva la evolución voladora original y sus récords.
-- Supervivencia: hambre, sed, energía, agua, vegetación, fósiles, evolución propia y mutaciones.
-- Extinción: necesidades más exigentes y cambios meteorológicos más frecuentes.
-- Exploración libre: sin pérdida de vidas, sin récord competitivo.
-- Cuatro regiones contiguas con minimapa; transición de color y niebla al cruzar regiones.
-- IA básica de persecución, huida y depredación entre NPC; ciclo día/noche y clima.
-- Guardado manual y automático local cada 15 segundos; se recuperan posición, especie, nivel, experiencia, vidas, puntuación y necesidades, no la posición de los NPC ni el clima anterior.
-- El módulo `js/world.js` separa las reglas nuevas del motor arcade.
+Prueba: https://francovillalon1422-sys.github.io/dino-evolution-game/preview-v2/
 
-### Validación requerida antes de publicar
+- Cinco modos: arcade original, supervivencia, exploración libre, extinción e historia (legado).
+- Siete especies jugables; Spinosaurus, Ankylosaurus, Brachiosaurus y Pteranodon usan geometría procedural.
+- Necesidades, recursos, fósiles, clima, día/noche, cuatro regiones y minimapa; IA básica de persecución, huida y depredación entre NPC.
+- Mutaciones, nido, eclosión, descendencia, continuidad de linaje, logros locales y evento de impacto con área de peligro.
+- Guardado local manual/automático y ajuste de calidad gráfica. El checkpoint recupera datos del jugador, nido y progreso, no todos los NPC ni clima.
+- La vista previa en main es independiente del juego estable y sus récords; no registra PWA propia. La rama de desarrollo mantiene la configuración PWA.
 
-Abrir la rama mediante servidor HTTP local; probar los cuatro modos, las tres especies, evolución al nivel 4, mapa, controles de móvil, guardado/recuperación, muerte, reinicio, PWA y rendimiento. La comprobación de sintaxis y cuatro comprobaciones lógicas de necesidades/regiones fueron ejecutadas; falta prueba WebGL en navegador real.
+### Validación
 
-### Próximas fases
+Comprobación sintáctica, 10 comprobaciones de lógica y 12 comprobaciones con escena y DOM simulados (recursos, nido, eclosión, guardado, descendencia, modos y limpieza). Pendiente prueba WebGL real, rendimiento, controles táctiles y regresión visual completa.
 
-1. Mejorar gráficos, terreno físico, agua, vegetación, cámara y animaciones; rendimiento medido en móviles.
-2. Nuevas especies con modelos y habilidades propias, vuelo y natación, manadas y territorios.
-3. Genética, reproducción, nidos y descendencia; logros, misiones e historia.
-4. Catástrofes que modifiquen el terreno y ecosistema; fósiles y enciclopedia educativa.
-5. Arena, multijugador y ranking global, con backend y seguridad. No implementados en esta fase.
+### Pendientes
+
+Modelos y animaciones de alta fidelidad, biomas con terreno físico distinto, natación y océano, manadas y territorios, reproducción con pareja y genética avanzada, campañas extensas, volcanes y terremotos con cambios de terreno, arena competitiva, multijugador y ranking mundial con backend. No se consideran implementados.
