@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.1 · ASCENSION</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.2 · ASCENSION</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -1254,7 +1254,7 @@ function buildDinoGroup(palette, variant, detail) {
     .scale.set(bodyScaleXYZ[0] * 0.9, bodyScaleXYZ[1] * 0.7, bodyScaleXYZ[2] * 0.85);
 
   // --- Cola (longitud según especie: corta y robusta en el triceratops, timón corto en el volador) ---
-  const tailLen = variant === 'giant' ? 2.1 : variant === 'small' ? 1.5
+  const tailLen = variant === 'brachio' ? 2.4 : variant === 'spino' ? 2.5 : variant === 'giant' ? 2.1 : variant === 'small' ? 1.5
     : variant === 'raptor' ? 2.1 : isQuad ? 1.0 : isFlyer ? 0.9 : 1.8;
   const tail = addTorso(new THREE.ConeGeometry(isQuad ? 0.3 : 0.36, tailLen, 6), matBody, -1.15, bodyY - 0.1, 0);
   tail.rotation.z = Math.PI / 2;
@@ -1278,7 +1278,7 @@ function buildDinoGroup(palette, variant, detail) {
   }
 
   // --- Brazos pequeños (cazadores bípedos: Rex y Velocirraptor) ---
-  if (variant === 'rex' || variant === 'raptor') {
+  if (['rex','raptor','spino','dilo','cerato','pachy','para'].includes(variant)) {
     [0.32, -0.32].forEach((zSide) => {
       const arm = addTorso(new THREE.CylinderGeometry(0.07, 0.09, 0.5, 5), matDark, 0.4, bodyY - 0.2, zSide);
       arm.rotation.z = 0.5;
@@ -1290,9 +1290,11 @@ function buildDinoGroup(palette, variant, detail) {
   const backY = bodyY + 0.55;
   if (variant === 'stego') {for(let i=0;i<7;i++){const plate=addTorso(new THREE.ConeGeometry(.28,.8,4),matDark,.6-i*.24,backY+.25,0);plate.rotation.y=Math.PI/4}}
   else if(variant==='dilo'){for(const z of [-.22,.22])addTorso(new THREE.ConeGeometry(.14,.65,5),matLight,1.25,backY+.25,z)}
-  else if(variant==='cerato'||variant==='pachy'||variant==='para'){addTorso(new THREE.ConeGeometry(.22,.8,6),matDark,1.35,backY+.35,0)}
+  else if(variant==='cerato'){addTorso(new THREE.ConeGeometry(.15,.48,8),matLight,1.85,bodyY+.45,0)}
+  else if(variant==='pachy'){addTorso(new THREE.SphereGeometry(.48,14,10),matDark,1.35,bodyY+.47,0).scale.set(.85,.72,.82)}
+  else if(variant==='para'){const crest=addTorso(new THREE.SphereGeometry(.23,12,8),matDark,1.05,bodyY+.65,0);crest.scale.set(2.6,.65,.7);crest.rotation.z=-.45;}
   else if (variant === 'spino') {
-    for(let i=0;i<9;i++){const h=.45+Math.sin(i*Math.PI/8)*.85;addTorso(new THREE.BoxGeometry(.18,h,.16),matDark,.65-i*.18,backY+h*.42,0)}
+    const sail=new THREE.Shape();sail.moveTo(-1.05,0);sail.bezierCurveTo(-.75,.7,-.35,1.15,.05,1.12);sail.bezierCurveTo(.48,1.08,.75,.45,.85,0);sail.closePath();const sm=matDark.clone();sm.side=THREE.DoubleSide;addTorso(new THREE.ShapeGeometry(sail,16),sm,0,backY-.15,0);
   } else if (variant === 'anky') {
     for(let i=0;i<5;i++)for(const z of [-.55,0,.55])addTorso(new THREE.DodecahedronGeometry(.25,0),matDark,.6-i*.3,backY-.16,z);
     addTorso(new THREE.SphereGeometry(.46,8,6),matDark,-1.9,bodyY-.08,0);
@@ -1654,10 +1656,11 @@ const NPC_COLORS={
   rex:['#73674b','#8a785b','#67765e'],
   rival:['#743b28']
 };
-function pickNPC(type,rng=Math.random){
-  const pool=NPC_ROSTER[type]||NPC_ROSTER.small;
+const NPC_WILD={small:['raptor','dilo','pachy'],medium:['trike','stego','anky','para','cerato'],giant:['rex','spino','brachio','diplo']};
+function pickNPC(type,rng=Math.random,wild=false){
+  const pool=(wild&&NPC_WILD[type])||NPC_ROSTER[type]||NPC_ROSTER.small;
   const species=pool[Math.min(pool.length-1,Math.floor(rng()*pool.length))];
-  const colors=NPC_COLORS[type==='rival'?'rival':species];
+  const colors=NPC_COLORS[type==='rival'?'rival':species]||[CATALOG[species][4]];
   return {species,tint:colors[Math.min(colors.length-1,Math.floor(rng()*colors.length))]};
 }
 function buildNPC(species,radius,level,tint){
@@ -1699,7 +1702,7 @@ function spawnEnemy() {
   const toCenterAngle = Math.atan2((world.active()?player.y:ARENA_DEPTH/2)-y,(world.active()?player.x:ARENA_WIDTH/2)-x);
   const angle = toCenterAngle + rand(-0.9, 0.9);
 
-  const {species,tint}=pickNPC(typeKey);
+  const {species,tint}=pickNPC(typeKey,Math.random,world.active());
   const mesh=buildNPC(species,def.radius,def.level,tint);
   scene.add(mesh.group);
 
