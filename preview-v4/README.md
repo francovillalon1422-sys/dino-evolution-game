@@ -1,0 +1,3 @@
+# Rex Evolution V4 · Cinematic
+
+Visual preview preserving V3 mechanics. Original procedural ground and scale bump textures, ACES tone mapping, sky gradient, dynamic lighting, shadow tracking, instanced foliage, rocks, distant mountains, animated ocean surface, rain, dust, footprints and water rings, animated selection preview, responsive HUD and camera. Existing three GLB models remain; other species are procedural. Idle/run clips used only if existing model includes them. The playable terrain is still flat; no new licensed assets, HDRI, true reflections, or commercial-quality model pack. Syntax validated; WebGL/browser/device tests pending. Separate storage namespace; V1–V3 preserved.
