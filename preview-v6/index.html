@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.4 · OPEN FRONTIER</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.5 · RIVERLANDS</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -2383,7 +2383,7 @@ changeSpeciesBtn.addEventListener('click', () => {
 });
 muteBtn.addEventListener('click', toggleMute);
 
-const world = createWorld({THREE,scene,container,width:ARENA_WIDTH,height:ARENA_DEPTH,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes:BIOMES,obstacles,heightAt:baseAt});
+const world = createWorld({THREE,scene,container,width:ARENA_WIDTH,height:ARENA_DEPTH,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes:BIOMES,obstacles,heightAt:baseAt,waterAt:(x,y)=>terrain.ocean(worldX(x),worldZ(y))});
 let attackTimer=0,paused=false,evolutionFlash=0;const combatPanel=document.createElement('div');combatPanel.className='combat-panel';combatPanel.hidden=true;combatPanel.innerHTML='<span>Vitalidad <b></b></span><div class="health-track"><i></i></div>';container.appendChild(combatPanel);
 const enemyLabels=Array.from({length:8},()=>{const el=document.createElement('div');el.className='enemy-label';el.hidden=true;el.innerHTML='<span></span><div><i></i></div>';container.appendChild(el);return el});
 function renderCombatHUD(){if(!world.active()||world.spectator()){enemyLabels.forEach(l=>l.hidden=true);return}const hp=player.hp??100;combatPanel.querySelector('b').textContent=Math.ceil(hp)+'/100';combatPanel.querySelector('i').style.width=hp+'%';const near=enemies.filter(e=>!e.ally&&dist(player,e)<24).sort((a,b)=>dist(player,a)-dist(player,b)).slice(0,8);enemyLabels.forEach((l,i)=>{const e=near[i];if(!e){l.hidden=true;return}const q=worldToScreen(e.mesh.group.position.x,e.mesh.group.position.y+e.radius*2.7,e.mesh.group.position.z);l.hidden=q.behind||q.x<0||q.y<0||q.x>container.clientWidth||q.y>container.clientHeight;l.style.left=q.x+'px';l.style.top=q.y+'px';l.querySelector('span').textContent=e.type==='rival'?'T-REX · GUARDIÁN ÁPEX':CATALOG[e.species]?.[0]||'Rival';l.querySelector('i').style.width=100*e.hp/e.maxHP+'%'})}

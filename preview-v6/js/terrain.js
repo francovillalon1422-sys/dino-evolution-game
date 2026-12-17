@@ -1,7 +1,10 @@
 // Shared heightfield: visual geometry and gameplay use the same coordinate system.
 export function makeTerrain(width,height){
  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
- const ocean=(x,z)=>x>width/6&&z>0&&x<width/2&&z<height/2;
+ const riverDistance=(x,z)=>Math.abs(z-45*Math.sin(x*.018)-20*Math.cos(x*.039));
+ const outside=(x,z)=>Math.abs(x)>width/2+55||Math.abs(z)>height/2+55;
+ const river=(x,z)=>outside(x,z)&&riverDistance(x,z)<5;
+ const ocean=(x,z)=>(x>width/6&&z>0&&x<width/2&&z<height/2)||river(x,z);
  function raw(x,z){
   const coast=smooth((x-width/6)/8)*smooth(z/8);
   const edge=smooth(Math.min(width/2-x,height/2-z)/8);
@@ -16,11 +19,11 @@ export function makeTerrain(width,height){
  const nx=100,nz=76,gw=width+60,gh=height+60,dx=gw/nx,dz=gh/nz;
  const grid=Float32Array.from({length:(nx+1)*(nz+1)},(_,i)=>raw((i%(nx+1))*dx-gw/2,Math.floor(i/(nx+1))*dz-gh/2));
  // Three PlaneGeometry triangulates each quad along the bottom-left/top-right diagonal.
- function heightAt(x,z){if(Math.abs(x)>gw/2||Math.abs(z)>gh/2){const a=clamp(x,-gw/2,gw/2),b=clamp(z,-gh/2,gh/2),d=Math.hypot(x-a,z-b),mix=smooth(d/25),outer=2.8+2.2*Math.sin(x*.038)*Math.cos(z*.045)+1.7*Math.sin((x+z)*.075)+3*Math.pow(Math.max(0,Math.sin(x*.019-z*.025)),3);return heightAt(a,b)*(1-mix)+outer*mix}const gx=clamp((x+gw/2)/dx,0,nx),gz=clamp((z+gh/2)/dz,0,nz),i=Math.min(nx-1,Math.floor(gx)),j=Math.min(nz-1,Math.floor(gz)),u=gx-i,v=gz-j;
+ function heightAt(x,z){if(Math.abs(x)>gw/2||Math.abs(z)>gh/2){const a=clamp(x,-gw/2,gw/2),b=clamp(z,-gh/2,gh/2),d=Math.hypot(x-a,z-b),mix=smooth(d/25),outer=2.8+2.2*Math.sin(x*.038)*Math.cos(z*.045)+1.7*Math.sin((x+z)*.075)+3*Math.pow(Math.max(0,Math.sin(x*.019-z*.025)),3);const channel=outside(x,z)?smooth((9-riverDistance(x,z))/5):0;return heightAt(a,b)*(1-mix)+(outer*(1-channel)-2.2*channel)*mix}const gx=clamp((x+gw/2)/dx,0,nx),gz=clamp((z+gh/2)/dz,0,nz),i=Math.min(nx-1,Math.floor(gx)),j=Math.min(nz-1,Math.floor(gz)),u=gx-i,v=gz-j;
  const a=grid[j*(nx+1)+i],b=grid[(j+1)*(nx+1)+i],c=grid[(j+1)*(nx+1)+i+1],d=grid[j*(nx+1)+i+1];return u+v<=1?a+u*(d-a)+v*(b-a):c+(1-u)*(b-c)+(1-v)*(d-c)}
  function surface(x,z){return ocean(x,z)?Math.max(0,heightAt(x,z)):heightAt(x,z)}
  function grade(x,z,vx,vz){const mag=Math.hypot(vx,vz);if(mag<.001)return 1;const ahead=heightAt(x+vx/mag*1.5,z+vz/mag*1.5),here=heightAt(x,z);return clamp(1-(ahead-here)*.23,.58,1.15)}
- return {width,height,nx,nz,gw,gh,grid,heightAt,surface,ocean,grade};
+ return {width,height,nx,nz,gw,gh,grid,heightAt,surface,ocean,river,grade};
 }
 export function createSoundscape(){
  let ctx=null,master=null,noise=null,wind=null,windFilter=null,enabled=true,stepClock=0;
