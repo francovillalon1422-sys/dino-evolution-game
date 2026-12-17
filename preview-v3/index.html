@@ -1754,7 +1754,7 @@ function update(dt) {
   pickupTimer -= dt;
 
   // --- Ritmo de aparición de enemigos (se acelera con el tiempo) ---
-  const spawnInterval = clamp(1.1 - gameTime * 0.01, 0.35, 1.1);
+  const spawnInterval = clamp(1.1 - gameTime * 0.01, 0.35, 1.1)*(world.arena()?.6:1);
   if (spawnTimer <= 0 && enemies.length < MAX_ENEMIES) {
     spawnEnemy();
     spawnTimer = spawnInterval;
@@ -1775,9 +1775,11 @@ function update(dt) {
   // --- Habilidad especial: Mordisco Feroz ---
   if (dashCooldownTimer > 0) dashCooldownTimer -= dt;
   if (dashTimer > 0) dashTimer -= dt;
-  if (wantDash && dashCooldownTimer <= 0) {
+  if (wantDash && dashCooldownTimer <= 0 && !world.spectator()) {
     dashTimer = world.active() && selectedSpecies==='raptor' ? 2.1 : DASH_DURATION;
     dashCooldownTimer = world.active() && selectedSpecies==='anky' ? 7 : DASH_COOLDOWN;
+    if(world.active()&&['rex','giga','allo'].includes(selectedSpecies)){for(const e of enemies){if(e.ally||dist(e,player)>12)continue;const a=Math.atan2(e.y-player.y,e.x-player.x);e.vx=Math.cos(a)*10;e.vy=Math.sin(a)*10;}}
+    if(world.active()&&['anky','stego','trike','pachy'].includes(selectedSpecies))invulnTimer=Math.max(invulnTimer,1.5);
     sfxDash();
     shakeTime = 0.15; shakeMag = 0.15;
   }
@@ -1795,11 +1797,11 @@ function update(dt) {
 
   // --- Movimiento del jugador ---
   const levelDef = PLAYER_LEVELS[player.level];
-  const { dx, dy } = getInputVector();
+  const { dx, dy } = world.spectator()?{dx:0,dy:0}:getInputVector();
   const ACCEL = world.active() ? levelDef.maxSpeed * 7 : 60;
   const FRICTION = 6;
 
-  const boost = world.active() && dashActive ? (selectedSpecies==='raptor'?1.65:1.25) : 1;
+  const boost = world.active() && dashActive ? (['raptor','carno','dilo','ichthyo','rhampho'].includes(selectedSpecies)?1.65:1.25) : 1;
   player.vx += dx * ACCEL * dt * boost;
   player.vy += dy * ACCEL * dt * boost;
   // Fricción (frena progresivamente si no hay input)
@@ -1887,7 +1889,7 @@ function update(dt) {
 
     // --- Colisión con el jugador ---
     const d = dist(player, e);
-    if (e.ally) continue;
+    if (e.ally || world.spectator()) continue;
     if (d < levelDef.radius + e.radius) {
       // El Mordisco Feroz permite comer un nivel por encima del propio
       const canEat = enemyDef.level <= player.level + (dashActive ? 1 : 0) && (!world.herbivore() || dashActive);
@@ -1920,7 +1922,7 @@ function update(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i];
     p.pulse += dt * 4;
-    if (dist(player, p) < levelDef.radius + p.radius) {
+    if (!world.spectator() && dist(player, p) < levelDef.radius + p.radius) {
       registerEat(POWERUP.points, POWERUP.xp, p.x, p.y, POWERUP.color, true);
       sfxPowerUp();
       disposeObject3D(p.mesh.group);
@@ -2142,7 +2144,7 @@ function syncScene(dt) {
     animateDino(player.mesh, gameTime * 6 * clamp(playerSpeed / 3, 0.3, 1.6), levelDef.radius, playerBaseHeight);
   }
   const blinking = invulnTimer > 0 && Math.floor(invulnTimer * 10) % 2 === 0;
-  player.mesh.group.visible = !blinking;
+  player.mesh.group.visible = !blinking&&!world.spectator();
 
   // --- Enemigos ---
   for (const e of enemies) {
@@ -2206,8 +2208,9 @@ function syncScene(dt) {
   // la cabeza y la cola en lugar de solo el lomo del dinosaurio.
   const camHeight = (cameraMode===1?32:cameraMode===2?4:8) + player.level * 1.4 + (levelDef.flying ? levelDef.flightHeight : 0);
   const camDist = (cameraMode===1?5:cameraMode===2?7:15) + player.level * 2;
-  const targetCamX = player.mesh.group.position.x;
-  const targetCamZ = player.mesh.group.position.z + camDist;
+  const observed=world.spectator()&&enemies.length?enemies[Math.floor(gameTime/12)%enemies.length].mesh.group:player.mesh.group;
+  const targetCamX = observed.position.x;
+  const targetCamZ = observed.position.z + camDist;
   camera.position.x += (targetCamX - camera.position.x) * clamp(dt * 4, 0, 1);
   camera.position.z += (targetCamZ - camera.position.z) * clamp(dt * 4, 0, 1);
   camera.position.y += (camHeight - camera.position.y) * clamp(dt * 4, 0, 1);
@@ -2215,7 +2218,7 @@ function syncScene(dt) {
     camera.position.x += rand(-shakeMag, shakeMag);
     camera.position.y += rand(-shakeMag, shakeMag);
   }
-  camera.lookAt(player.mesh.group.position.x, 1.5 + (levelDef.flying ? levelDef.flightHeight : 0), player.mesh.group.position.z);
+  camera.lookAt(observed.position.x, 1.5 + (!world.spectator()&&levelDef.flying ? levelDef.flightHeight : 0), observed.position.z);
 }
 
 // ================================================================

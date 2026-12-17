@@ -9,7 +9,7 @@ export const REGIONS = [
   {key:'oceano',name:'Océano',thirst:.6,food:1.15}
 ];
 export const MODES = {
-  arcade:'Arcade original', survival:'Supervivencia', sandbox:'Exploración libre', extinction:'Extinción', story:'Historia: legado'
+  arcade:'Arcade original', survival:'Supervivencia', sandbox:'Exploración libre', extinction:'Extinción', story:'Historia: legado', arena:'Arena', spectator:'Observador'
 };
 import { CATALOG, HERBIVORES, SPECIES_KEYS, AQUATIC, FLYING, seeded } from './catalog.js';
 const SAVE='rexPreviewV3.world.checkpoint.v2', RECORD='rexPreviewV3.world.records.v1', ACH='rexPreviewV3.world.achievements.v1';
@@ -24,14 +24,14 @@ export function newRun(mode,species){
   return {mode,species,hunger:100,thirst:100,stamina:100,age:0,food:0,drinks:0,events:0,visited:[],mutation:'',generation:1,eggs:0,offspring:0,fossils:0,bosses:0,nest:null,storyDone:false,territories:[],seed:Math.floor(Math.random()*4294967296),weather:'Despejado',weatherLeft:32,damageClock:0};
 }
 export function tickNeeds(s,dt,region,moving){
-  if(s.mode==='sandbox')return;
+  if(['sandbox','arena','spectator'].includes(s.mode))return;
   const harsh=s.mode==='extinction'?1.4:1;
   s.hunger=clamp(s.hunger-dt*0.37*harsh/region.food,0,100);
   s.thirst=clamp(s.thirst-dt*0.48*harsh*region.thirst*(s.weather==='Sequía'?1.7:1),0,100);
   s.stamina=clamp(s.stamina+dt*(moving?-1.7:7),0,100);
 }
 export function checkpointValid(c,w,h){
-  return !!c&&c.version===1&&['survival','sandbox','extinction','story'].includes(c.mode)&&SPECIES_KEYS.includes(c.species)&&
+  return !!c&&c.version===1&&['survival','sandbox','extinction','story','arena','spectator'].includes(c.mode)&&SPECIES_KEYS.includes(c.species)&&
     Number.isInteger(c.level)&&c.level>=1&&c.level<=4&&Number.isInteger(c.lives)&&c.lives>=1&&c.lives<=3&&
     finite(c.x,0,w)&&finite(c.y,0,h)&&finite(c.xp,0,1e9)&&finite(c.score,0,1e9)&&
     ['hunger','thirst','stamina'].every(k=>finite(c[k],0,100))&&finite(c.age,0,1e8)&&
@@ -43,11 +43,11 @@ export function checkpointValid(c,w,h){
 export function createWorld({THREE,scene,container,width,height,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes,obstacles=[]}){
   let state=null, region=null, resources=[], scenery=[], allyCount=0, hudClock=0, saveClock=0, lastMessage='', messageLeft=0,nestMesh=null,hazard=null,scentLeft=0;
   let earned=read(ACH,{});const achievements={explorer:'Explorador',fossil:'Paleontólogo',parent:'Primera cría',apex:'Dominante',survivor:'Superviviente'};
-  function unlock(k){if(state?.mode==='sandbox')return;if(!earned[k]){earned[k]=true;write(ACH,earned);notify('Logro: '+achievements[k])}}
+  function unlock(k){if(['sandbox','spectator'].includes(state?.mode))return;if(!earned[k]){earned[k]=true;write(ACH,earned);notify('Logro: '+achievements[k])}}
   const overlay=document.getElementById('start-screen');
   const options=document.createElement('div');
   options.className='world-options';
-  options.innerHTML='<label for="world-mode">Modo de juego</label><select id="world-mode"><option value="arcade">Arcade original</option><option value="survival">Supervivencia</option><option value="sandbox">Exploración libre</option><option value="extinction">Extinción</option><option value="story">Historia: legado</option></select><small id="world-description"></small><button type="button" id="world-resume" class="world-button">Continuar partida</button><details><summary>Guía de especies y logros</summary><p><b>Rex:</b> depredador de gran fuerza. <b>Velocirraptor:</b> cazador ágil. <b>Triceratops:</b> herbívoro con cuernos defensivos. El crecimiento y las mutaciones de este juego son ficticios.</p><p>Spinosaurus: cazador semiacuático. Ankylosaurus: herbívoro acorazado. Brachiosaurus: herbívoro de cuello largo. Pteranodon: reptil volador, no dinosaurio.</p><p id="world-record"></p><p id="world-achievements"></p></details>';
+  options.innerHTML='<label for="world-mode">Modo de juego</label><select id="world-mode"><option value="arcade">Arcade original</option><option value="survival">Supervivencia</option><option value="sandbox">Exploración libre</option><option value="extinction">Extinción</option><option value="story">Historia: legado</option><option value="arena">Arena de combate</option><option value="spectator">Observador</option></select><small id="world-description"></small><button type="button" id="world-resume" class="world-button">Continuar partida</button><details><summary>Guía de especies y logros</summary><p><b>Rex:</b> depredador de gran fuerza. <b>Velocirraptor:</b> cazador ágil. <b>Triceratops:</b> herbívoro con cuernos defensivos. El crecimiento y las mutaciones de este juego son ficticios.</p><p>Spinosaurus: cazador semiacuático. Ankylosaurus: herbívoro acorazado. Brachiosaurus: herbívoro de cuello largo. Pteranodon: reptil volador, no dinosaurio.</p><p id="world-record"></p><p id="world-achievements"></p><p id="world-collection"></p></details>';
   overlay.insertBefore(options,document.getElementById('start-btn'));
   const modeSelect=options.querySelector('select'), resume=options.querySelector('#world-resume');
   const hud=document.createElement('section');
@@ -58,11 +58,12 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   style.textContent='.world-options{width:min(100%,560px);display:grid;gap:6px;padding:10px;border:1px solid #56765a;border-radius:12px;background:#162b21;text-align:left;font-size:13px}.world-options select,.world-button,.world-actions button{font:inherit;color:#fff;background:#244b36;border:1px solid #729b79;border-radius:8px;padding:7px;cursor:pointer}.world-options small{color:#b6d3bc}.world-options details p{font-size:12px;margin:5px 0}.world-hud{position:absolute;top:88px;left:8px;z-index:6;width:min(310px,84vw);padding:8px;background:#102017dc;color:#efffe9;border:1px solid #64836a;border-radius:9px;font-size:12px;pointer-events:none}.world-hud[hidden],.world-actions button[hidden],.world-button[hidden]{display:none}.world-map{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:150px;height:44px;float:right;margin-left:5px;font-size:9px}.world-map span{background:#38563b;border-radius:3px;text-align:center;padding:2px}.world-map span:nth-child(2){background:#80673f}.world-map span:nth-child(3){background:#657b87}.world-map span:nth-child(4){background:#3f6155}.world-map i{position:absolute;width:7px;height:7px;border-radius:50%;background:#fff;border:1px solid #111;transform:translate(-50%,-50%)}.world-meters,.world-actions{display:flex;gap:8px;flex-wrap:wrap;margin:5px 0}.world-meters span{background:#263e31;border-radius:5px;padding:4px}.world-message{color:#ffd76d;min-height:15px}.world-actions button{pointer-events:auto;font-size:12px;padding:5px 9px;touch-action:manipulation}@media(max-width:520px){.world-hud{top:76px;font-size:11px;width:min(280px,85vw);padding:5px}.world-options{padding:6px}.world-actions button{font-size:11px}}';
   document.head.appendChild(style);
   function refreshMenu(){
-    const descriptions={arcade:'Reglas originales, combos y récord clásico.',survival:'Busca agua y alimento, explora regiones y desarrolla tu especie.',sandbox:'Explora sin perder vidas ni competir por récords.',extinction:'Necesidades más exigentes y eventos ambientales frecuentes.',story:'Explora, encuentra fósiles y cría una nueva generación.'};
+    const descriptions={arcade:'Reglas originales, combos y récord clásico.',survival:'Busca agua y alimento, explora regiones y desarrolla tu especie.',sandbox:'Explora sin perder vidas ni competir por récords.',extinction:'Necesidades más exigentes y eventos ambientales frecuentes.',story:'Explora, encuentra fósiles y cría una nueva generación.',arena:'Combate contra rivales sin necesidades de alimento ni agua.',spectator:'Observa a los animales sin intervenir en la simulación.'};
     options.querySelector('#world-description').textContent=descriptions[modeSelect.value];
     resume.hidden=!checkpointValid(read(SAVE,null),width,height);
     const records=read(RECORD,{});
-    options.querySelector('#world-record').textContent=['survival','extinction','story'].map(m=>MODES[m]+': '+Math.round(records?.[m]?.seconds||0)+' s / '+(records?.[m]?.score||0)+' puntos').join(' · ');
+    options.querySelector('#world-record').textContent=['survival','extinction','story','arena'].map(m=>MODES[m]+': '+Math.round(records?.[m]?.seconds||0)+' s / '+(records?.[m]?.score||0)+' puntos').join(' · ');
+    options.querySelector('#world-collection').textContent='Especies jugadas: '+read('rexPreviewV3.collection',[]).length+'/25';
     const earned=read(ACH,{});options.querySelector('#world-achievements').textContent='Logros: '+Object.keys(achievements).filter(k=>earned[k]).map(k=>achievements[k]).join(' · ');
   }
   modeSelect.addEventListener('change',refreshMenu);refreshMenu();
@@ -71,7 +72,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   function disposeResources(){for(const m of scenery)disposeMesh(m);scenery=[];allyCount=0;for(const r of resources)disposeMesh(r.mesh);resources=[];disposeMesh(nestMesh);nestMesh=null;disposeMesh(hazard?.mesh);hazard=null;scentLeft=0}
   function showNest(){disposeMesh(nestMesh);nestMesh=null;if(!state?.nest)return;nestMesh=new THREE.Mesh(new THREE.TorusGeometry(2.1,.35,6,18),new THREE.MeshStandardMaterial({color:0x97632c}));nestMesh.rotation.x=-Math.PI/2;nestMesh.position.set(worldX(state.nest.x),.35,worldZ(state.nest.y));scene.add(nestMesh)}
   function buildNest(p){if(!state||p.level<3||state.nest||state.offspring>0||state.hunger<35){notify('Necesitas nivel 3, alimento y no tener crías');return}state.hunger-=20;state.eggs++;state.nest={x:p.x,y:p.y,progress:0};showNest();notify('Nido creado: permanece cerca durante 30 segundos')}
-  function inherit(p){if(!state||state.offspring<1)return false;state.offspring--;state.generation++;state.hunger=75;state.thirst=75;state.stamina=100;state.nest=null;showNest();notify('Tu descendiente continúa el linaje');return true}
+  function inherit(p){if(!state||state.offspring<1)return false;state.offspring--;state.generation++;if(!state.mutation)state.mutation=['Resistencia','Agilidad','Metabolismo'][Math.floor(Math.random()*3)];state.hunger=75;state.thirst=75;state.stamina=100;state.nest=null;showNest();notify('Tu descendiente continúa el linaje');return true}
   function scent(p){if(!state)return;scentLeft=8;const near=resources.filter(r=>r.cooldown===0).sort((a,b)=>distance(a,p)-distance(b,p))[0];if(near)notify('Recurso próximo: '+({water:'agua',food:'vegetación',fossil:'fósil'})[near.kind]+' · '+Math.round(distance(p,near))+' m')}
   function eventHazard(p){disposeMesh(hazard?.mesh);const x=clamp(p.x+(Math.random()-.5)*16,5,width-5),y=clamp(p.y+(Math.random()-.5)*16,5,height-5);const mesh=new THREE.Mesh(new THREE.CylinderGeometry(6,6,.07,24),new THREE.MeshStandardMaterial({color:0xfe572a,transparent:true,opacity:.45,emissive:0x6d1700}));mesh.position.set(worldX(x),.1,worldZ(y));scene.add(mesh);hazard={x,y,mesh,left:4};notify('¡Alerta de impacto! Sal del círculo rojo')}
   function makeResource(kind,x,y){
@@ -100,11 +101,13 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     }
   }
   function resetLighting(){hemiLight.intensity=.95;sunLight.intensity=1.15;scene.fog.near=40;scene.fog.far=95}
+  const collectionKey='rexPreviewV3.collection';
   function start(mode,species,checkpoint=null){
     disposeResources();resetLighting();region=null;hudClock=0;saveClock=0;lastMessage='';messageLeft=0;
     state=mode==='arcade'?null:newRun(mode,species);
     hud.hidden=!state;
     if(!state)return;
+    if(mode!=='spectator'){const seen=read(collectionKey,[]);if(!seen.includes(species)){seen.push(species);write(collectionKey,seen)}}
     if(checkpoint&&checkpointValid(checkpoint,width,height)){
       for(const key of ['hunger','thirst','stamina','age','food','drinks','events','visited','mutation','generation','eggs','offspring','fossils','bosses','nest','storyDone','territories','seed'])state[key]=checkpoint[key];
     }
@@ -126,7 +129,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     if(!state)return;
     state.age+=dt;
     const next=regionAt(p.x,p.y,width,height);
-    if(next!==region){region=next;if(biomes[next.key])applyBiome(next.key);if(!state.visited.includes(next.key)){state.visited.push(next.key);grant(15,10);notify('Nueva región: '+next.name)}}
+    if(next!==region){region=next;if(biomes[next.key])applyBiome(next.key);if(!state.visited.includes(next.key)){state.visited.push(next.key);if(!['arena','spectator'].includes(state.mode))grant(15,10);notify('Nueva región: '+next.name)}}
     const moving=Math.hypot(p.vx,p.vy)>1;
     tickNeeds(state,dt,region,moving);
     if(state.mutation==='Metabolismo'&&state.mode!=='sandbox'){state.hunger=clamp(state.hunger+dt*.15,0,100);state.thirst=clamp(state.thirst+dt*.15,0,100)}
@@ -141,14 +144,15 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     hemiLight.intensity=.35+.6*daylight;sunLight.intensity=.2+.95*daylight;
     scene.fog.near=state.weather==='Niebla'?12:state.weather==='Tormenta'?24:40;
     scene.fog.far=state.weather==='Niebla'?40:state.weather==='Tormenta'?60:95;
-    collect(p,dt,grant);
+    if(state.mode==='spectator'){hudClock+=dt;if(hudClock>=.25){hudClock=0;render(p)}return}
+    if(state.mode!=='arena')collect(p,dt,grant);
     if(state.visited.length===REGIONS.length)unlock('explorer');if(p.level===4)unlock('apex');if(state.age>=120)unlock('survivor');
     if(state.nest&&distance(p,state.nest)<6){state.nest.progress+=dt;if(state.nest.progress>=30){state.nest=null;state.offspring++;showNest();grant(100,60);notify('¡Ha nacido una cría!');unlock('parent')}}
     if(state.mode==='extinction'&&state.weatherLeft<5&&!hazard&&state.events>0&&state.lastHazard!==state.events){state.lastHazard=state.events;eventHazard(p)}
     if(hazard){hazard.left-=dt;if(hazard.left<=0){const hit=distance(p,hazard)<6;disposeMesh(hazard.mesh);hazard=null;if(hit){notify('Impacto cercano');damage()}}}
     scentLeft=Math.max(0,scentLeft-dt);for(const r of resources)r.mesh.scale.setScalar(scentLeft>0&&r.kind!=='water'?1.35:1);
     if(state.mode==='story'&&state.visited.length===REGIONS.length&&state.fossils>=3&&state.offspring>0&&!state.storyDone){state.storyDone=true;notify('¡Historia completada: legado prehistórico!');grant(200,0)}
-    if(state.mode!=='sandbox'&&(state.hunger<=0||state.thirst<=0)){state.damageClock+=dt;if(state.damageClock>=12){state.damageClock=0;notify('Peligro: hambre o deshidratación');damage()}}else state.damageClock=0;
+    if(!['sandbox','arena','spectator'].includes(state.mode)&&(state.hunger<=0||state.thirst<=0)){state.damageClock+=dt;if(state.damageClock>=12){state.damageClock=0;notify('Peligro: hambre o deshidratación');damage()}}else state.damageClock=0;
     messageLeft=Math.max(0,messageLeft-dt);hudClock+=dt;saveClock+=dt;
     if(hudClock>=.25){hudClock=0;render(p)}
   }
@@ -157,11 +161,12 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     const marker=hud.querySelector('.world-map i');marker.style.left=clamp(p.x/width*100,2,98)+'%';marker.style.top=clamp(p.y/height*100,2,98)+'%';
     hud.querySelector('.world-location').textContent=(region?.name||'Explorando')+' · '+(Math.sin(state.age*Math.PI/90+Math.PI/2)>0?'Día':'Noche')+' · '+state.weather;
     for(const k of ['hunger','thirst','stamina'])hud.querySelector('[data-meter="'+k+'"]').textContent=Math.round(state[k])+'%';
-    const targets=state.visited.length<REGIONS.length?'Explora las '+REGIONS.length+' regiones ('+state.visited.length+'/'+REGIONS.length+')':state.drinks<3?'Bebe agua 3 veces ('+state.drinks+'/3)':state.food<8?'Encuentra 8 alimentos ('+state.food+'/8)':'Objetivos de exploración completados';
+    const targets=state.mode==='spectator'?'Observando el ecosistema':state.mode==='arena'?'Derrota rivales y supera tu récord':state.visited.length<REGIONS.length?'Explora las '+REGIONS.length+' regiones ('+state.visited.length+'/'+REGIONS.length+')':state.drinks<3?'Bebe agua 3 veces ('+state.drinks+'/3)':state.food<8?'Encuentra 8 alimentos ('+state.food+'/8)':'Objetivos de exploración completados';
     hud.querySelector('.world-mission').textContent=(state.mode==='story'?'Historia: '+state.visited.length+'/'+REGIONS.length+' regiones · '+Math.min(3,state.fossils)+'/3 fósiles · '+state.offspring+'/1 cría':targets)+(state.mutation?' · '+state.mutation:'')+' · Territorios '+state.territories.length+' · Manada '+allyCount+' · Gen. '+state.generation+(state.nest?' · Nido '+Math.floor(state.nest.progress)+'/30 s':state.offspring?' · Cría disponible':'');
-    hud.querySelector('[data-action=nest]').hidden=p.level<3||!!state.nest||state.offspring>0;
+    hud.querySelector('[data-action=nest]').hidden=['arena','spectator'].includes(state.mode)||p.level<3||!!state.nest||state.offspring>0;
+    for(const k of ['scent','pack','territory'])hud.querySelector('[data-action='+k+']').hidden=['arena','spectator'].includes(state.mode);
     hud.querySelector('.world-message').textContent=messageLeft>0?lastMessage:'';
-    hud.querySelector('[data-action=mutation]').hidden=p.level<2||!!state.mutation;
+    hud.querySelector('[data-action=mutation]').hidden=state.mode==='spectator'||p.level<2||!!state.mutation;
   }
   function mutate(p){
     if(!state||p.level<2||state.mutation)return;
@@ -203,7 +208,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   }
   function finish(score){
     if(!state)return;
-    if(state.mode!=='sandbox'){
+    if(!['sandbox','spectator'].includes(state.mode)){
       const records=read(RECORD,{});const old=records[state.mode]||{};
       records[state.mode]={seconds:Math.max(old.seconds||0,state.age),score:Math.max(old.score||0,score)};
       write(RECORD,records);
@@ -220,7 +225,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     hud.querySelector('[data-action=pack]').addEventListener('click',onPack);hud.querySelector('[data-action=territory]').addEventListener('click',onTerritory);
   }
   return {start,tick,eaten,speedFactor,steer,hunt,save,finish,bind,mutate,notify,refreshMenu,buildNest,inherit,scent,recruit,claim,inWater,
-    mode:()=>modeSelect.value,active:()=>!!state,sandbox:()=>state?.mode==='sandbox',herbivore:()=>HERBIVORES.includes(state?.species),
+    mode:()=>modeSelect.value,active:()=>!!state,sandbox:()=>['sandbox','spectator'].includes(state?.mode),spectator:()=>state?.mode==='spectator',arena:()=>state?.mode==='arena',herbivore:()=>HERBIVORES.includes(state?.species),
     shouldSave:()=>!!state&&saveClock>=15,elapsed:()=>state?.age||0,
     leave:()=>{disposeResources();resetLighting();hud.hidden=true;refreshMenu();state=null}};
 }
