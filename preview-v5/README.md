@@ -1,0 +1,3 @@
+# Rex Evolution V5 — Wild Frontier
+
+Independent V5 preview. Shared triangulated heightfield for ground and creature positions, slope speed, raised resources, mountain relief and seabed; aquatic dive toggle with underwater fog; regional spawning near player and more varied procedural NPC appearances; synthesized biome ambience, steps and roars. Retains V4 graphics and V3 mechanics. Terrain elevation follows an analytic grid, not rigid-body physics; no cave interiors, no new external models, no recorded sounds or real multiplayer. Audio is synthesized. Save namespace independent. 424 terrain checks and syntax checks; browser/WebGL and iPhone testing still pending.
