@@ -479,6 +479,10 @@
         <b>Triceratops</b>
         <span>Grande y resistente, pero más lento.</span>
       </button>
+      <button class="species-card" data-species="spino"><span class="species-swatch" style="background:#448a9c"></span><b>Spinosaurus</b><span>Cazador semiacuático</span></button>
+      <button class="species-card" data-species="anky"><span class="species-swatch" style="background:#8d7956"></span><b>Ankylosaurus</b><span>Herbívoro acorazado</span></button>
+      <button class="species-card" data-species="brachio"><span class="species-swatch" style="background:#679c57"></span><b>Brachiosaurus</b><span>Herbívoro gigante</span></button>
+      <button class="species-card" data-species="ptera"><span class="species-swatch" style="background:#c08fbc"></span><b>Pteranodon</b><span>Reptil volador</span></button>
     </div>
 
     <div id="skin-picker"></div>
@@ -922,6 +926,17 @@ const SKINS = {
   ]
 };
 
+// Additional playable species use original procedural meshes.
+const NEW_SPECIES = {
+  spino:{name:'Spinosaurus',variant:'spino',color:'#448a9c',dark:'#234957',light:'#add6d5',radius:1.3,speed:12},
+  anky:{name:'Ankylosaurus',variant:'anky',color:'#8d7956',dark:'#51452e',light:'#d7c49e',radius:1.45,speed:9},
+  brachio:{name:'Brachiosaurus',variant:'brachio',color:'#679c57',dark:'#365c2c',light:'#b9d7a5',radius:1.6,speed:9.5},
+  ptera:{name:'Pteranodon',variant:'flyer',color:'#c08fbc',dark:'#674d77',light:'#e8d4ed',radius:1.05,speed:15}
+};
+for(const [key,d] of Object.entries(NEW_SPECIES)){
+  SPECIES[key]={name:d.name,variant:d.variant,levels:[null,...[0,1,2].map(i=>({title:['Cría','Juvenil','Adulto'][i],radius:d.radius*[1,1.45,2.1][i],maxSpeed:d.speed*[1,.91,.83][i],color:d.color,dark:d.dark,light:d.light,xpToNext:[60,160,300][i],...(key==='ptera'?{flying:true,flightHeight:2.5+i*.6}:{})}))]};
+  SKINS[key]=[{id:'default',name:'Original',unlockScore:0,colors:null},{id:'sombrio',name:'Sombrío',unlockScore:250,colors:{color:'#4a4a52',dark:'#1c1c20',light:'#8a8a92'}}];
+}
 const SKIN_SELECTION_KEY = 'rexEvolutionSkins';
 function getSelectedSkinId(speciesKey) {
   try {
@@ -994,7 +1009,7 @@ function buildPlayerLevels(speciesKey, mode = 'arcade') {
   });
   if (mode === 'arcade') return [...levels, FLYER_LEVEL];
   const adult = levels[3];
-  const title = {rex:'Rex dominante',raptor:'Raptor veterano',trike:'Triceratops colosal'}[speciesKey];
+  const title = {rex:'Rex dominante',raptor:'Raptor veterano',trike:'Triceratops colosal',spino:'Spinosaurus dominante',anky:'Ankylosaurus titán',brachio:'Brachiosaurus colosal',ptera:'Pteranodon ápex'}[speciesKey];
   return [...levels, {...adult,title,radius:adult.radius*1.2,maxSpeed:adult.maxSpeed*1.05,xpToNext:Infinity}];
 }
 
@@ -1151,11 +1166,11 @@ function buildDinoGroup(palette, variant, detail) {
     return m;
   }
 
-  const isQuad = variant === 'trike';
+  const isQuad = ['trike','anky','brachio'].includes(variant);
   const isFlyer = variant === 'flyer';
 
   // --- Piernas: columnas de apoyo verticales bajo la cadera (no se inclinan con el torso) ---
-  const legTopY = isQuad ? 1.1 : variant === 'raptor' ? 1.4 : 1.3;
+  const legTopY = variant === 'brachio' ? 2.0 : isQuad ? 1.1 : variant === 'raptor' ? 1.4 : 1.3;
   const legTopR = isQuad ? 0.2 : 0.16;
   const legBotR = isQuad ? 0.25 : 0.2;
 
@@ -1236,7 +1251,12 @@ function buildDinoGroup(palette, variant, detail) {
 
   // --- Ornamentos traseros según especie (sobre el lomo, claramente por encima del cuerpo) ---
   const backY = bodyY + 0.55;
-  if (variant === 'rex') {
+  if (variant === 'spino') {
+    for(let i=0;i<9;i++){const h=.45+Math.sin(i*Math.PI/8)*.85;addTorso(new THREE.BoxGeometry(.18,h,.16),matDark,.65-i*.18,backY+h*.42,0)}
+  } else if (variant === 'anky') {
+    for(let i=0;i<5;i++)for(const z of [-.55,0,.55])addTorso(new THREE.DodecahedronGeometry(.25,0),matDark,.6-i*.3,backY-.16,z);
+    addTorso(new THREE.SphereGeometry(.46,8,6),matDark,-1.9,bodyY-.08,0);
+  } else if (variant === 'rex') {
     const spikes = ornamentCount(detail, 3, 6);
     for (let i = 0; i < spikes; i++) {
       const sx = 0.45 - (i * 1.3) / spikes;
@@ -1278,7 +1298,9 @@ function buildDinoGroup(palette, variant, detail) {
   }
 
   // --- Cuello (solo el volador): separa visualmente la cabeza del cuerpo, como un pterosaurio ---
-  if (isFlyer) {
+  if (variant === 'brachio') {
+    addTorso(new THREE.CylinderGeometry(.24,.42,2.6,8),matBody,.9,bodyY+1.25,0).rotation.z=-.22;
+  } else if (isFlyer) {
     const neck = addTorso(new THREE.CylinderGeometry(0.22, 0.32, 0.75, 6), matBody, 0.9, bodyY + 0.35, 0);
     neck.rotation.z = -0.9;
   }
@@ -1286,10 +1308,11 @@ function buildDinoGroup(palette, variant, detail) {
   // --- Cabeza: claramente por delante del cuerpo, no enterrada dentro de él ---
   const headScale = variant === 'small' ? 0.85 : variant === 'giant' ? 0.95 : variant === 'raptor' ? 0.85 : isQuad ? 1.15 : 1.05;
   const headX = isFlyer ? 1.75 : isQuad ? 1.25 : 1.35;
-  const headY = isFlyer ? bodyY + 0.75 : bodyY + 0.1;
+  const headY = variant === 'brachio' ? bodyY+2.5 : isFlyer ? bodyY + 0.75 : bodyY + 0.1;
   const head = addTorso(new THREE.SphereGeometry(0.55, 10, 8), matBody, headX, headY, 0);
   head.scale.set(headScale, headScale, headScale);
   if (isFlyer) head.scale.x *= 0.75; // cabeza/pico más alargados hacia adelante
+  if (variant === 'spino') head.scale.x *= 1.55;
   if (variant === 'raptor') head.scale.x *= 1.15; // hocico más afilado
 
   // Cuerno nasal (medium, tipo ceratopsio) o par de cuernos + cuerno nasal (triceratops)
@@ -1443,6 +1466,7 @@ function initGame(checkpoint = null) {
   floatingTexts = [];
   pickups = [];
   shockwaves = [];
+  wantDash=false;resetJoystick();for(const k of Object.keys(keys))keys[k]=false;
   score = checkpoint?.score || 0;
   gameTime = checkpoint?.age || 0;
   spawnTimer = 0;
@@ -1472,6 +1496,7 @@ function initGame(checkpoint = null) {
 // ================================================================
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
+  if(running && [' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
   if (k === ' ' && !keys[k]) wantDash = true; // solo se activa en el flanco de bajada de la tecla
   keys[k] = true;
 });
@@ -1729,8 +1754,8 @@ function update(dt) {
   if (dashCooldownTimer > 0) dashCooldownTimer -= dt;
   if (dashTimer > 0) dashTimer -= dt;
   if (wantDash && dashCooldownTimer <= 0) {
-    dashTimer = DASH_DURATION;
-    dashCooldownTimer = DASH_COOLDOWN;
+    dashTimer = world.active() && selectedSpecies==='raptor' ? 2.1 : DASH_DURATION;
+    dashCooldownTimer = world.active() && selectedSpecies==='anky' ? 7 : DASH_COOLDOWN;
     sfxDash();
     shakeTime = 0.15; shakeMag = 0.15;
   }
@@ -1752,8 +1777,9 @@ function update(dt) {
   const ACCEL = 60;
   const FRICTION = 6;
 
-  player.vx += dx * ACCEL * dt;
-  player.vy += dy * ACCEL * dt;
+  const boost = world.active() && dashActive ? (selectedSpecies==='raptor'?1.65:1.25) : 1;
+  player.vx += dx * ACCEL * dt * boost;
+  player.vy += dy * ACCEL * dt * boost;
   // Fricción (frena progresivamente si no hay input)
   player.vx -= player.vx * FRICTION * dt;
   player.vy -= player.vy * FRICTION * dt;
@@ -1986,7 +2012,8 @@ function takeDamage(enemy) {
   updateHUD();
 
   if (player.lives <= 0) {
-    endGame();
+    if(world.inherit(player)){player.lives=MAX_LIVES;player.level=1;player.xp=0;invulnTimer=4;rebuildPlayerMesh();updateHUD();world.save(player,score)}
+    else endGame();
   }
 }
 
@@ -2175,9 +2202,9 @@ function gameLoop(timestamp) {
   const dt = Math.min((timestamp - lastTime) / 1000, 0.05); // dt en segundos, limitado
   lastTime = timestamp;
 
-  if (running) {
+  if (running && !document.hidden) {
     update(dt);
-    syncScene(dt);
+    if(running)syncScene(dt);
   }
   renderer.render(scene, camera);
   requestAnimationFrame(gameLoop);
@@ -2244,7 +2271,9 @@ world.bind({
   onResume(c){initAudio();selectedSpecies=c.species;speciesCards.forEach(card=>card.classList.toggle('selected',card.dataset.species===selectedSpecies));renderSkinPicker(selectedSpecies);startScreen.classList.add('hidden');initGame(c)},
   onSave(){world.notify(world.save(player,score)?'Partida guardada':'No se pudo guardar')},
   onMenu(){if(!world.save(player,score)){world.notify('No se pudo guardar');return}running=false;world.leave();startScreen.classList.remove('hidden')},
-  onMutation(){world.mutate(player)}
+  onMutation(){world.mutate(player)},
+  onNest(){world.buildNest(player)},
+  onScent(){world.scent(player)}
 });
 window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;wantDash=false});
 // Estado inicial: el juego no corre hasta pulsar "Comenzar"
