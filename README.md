@@ -55,3 +55,26 @@ python -m http.server 8000
 ```
 
 Y abrir `http://localhost:8000/` en el navegador.
+
+## V2 — modos y supervivencia (rama de desarrollo)
+
+- Arcade conserva la evolución voladora original y sus récords.
+- Supervivencia: hambre, sed, energía, agua, vegetación, fósiles, evolución propia y mutaciones.
+- Extinción: necesidades más exigentes y cambios meteorológicos más frecuentes.
+- Exploración libre: sin pérdida de vidas, sin récord competitivo.
+- Cuatro regiones contiguas con minimapa; transición de color y niebla al cruzar regiones.
+- IA básica de persecución, huida y depredación entre NPC; ciclo día/noche y clima.
+- Guardado manual y automático local cada 15 segundos; se recuperan posición, especie, nivel, experiencia, vidas, puntuación y necesidades, no la posición de los NPC ni el clima anterior.
+- El módulo `js/world.js` separa las reglas nuevas del motor arcade.
+
+### Validación requerida antes de publicar
+
+Abrir la rama mediante servidor HTTP local; probar los cuatro modos, las tres especies, evolución al nivel 4, mapa, controles de móvil, guardado/recuperación, muerte, reinicio, PWA y rendimiento. La comprobación de sintaxis y cuatro comprobaciones lógicas de necesidades/regiones fueron ejecutadas; falta prueba WebGL en navegador real.
+
+### Próximas fases
+
+1. Mejorar gráficos, terreno físico, agua, vegetación, cámara y animaciones; rendimiento medido en móviles.
+2. Nuevas especies con modelos y habilidades propias, vuelo y natación, manadas y territorios.
+3. Genética, reproducción, nidos y descendencia; logros, misiones e historia.
+4. Catástrofes que modifiquen el terreno y ecosistema; fósiles y enciclopedia educativa.
+5. Arena, multijugador y ranking global, con backend y seguridad. No implementados en esta fase.
