@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.3 · ASCENSION</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.4 · OPEN FRONTIER</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -544,6 +544,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { createWorld } from './js/world.js';
 import { createVisuals } from './js/visuals.js';
 import { makeTerrain,createSoundscape } from './js/terrain.js';
+import {createFrontier} from './js/frontier.js';
 import {enemyHP,attackDamage,incomingDamage,hitPlayer} from './js/progression.js';
 import { CATALOG, AQUATIC, FLYING } from './js/catalog.js';
 
@@ -700,6 +701,7 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 const terrain=makeTerrain(ARENA_WIDTH,ARENA_DEPTH);
+const frontier=createFrontier(THREE,scene,terrain);
 const visual=createVisuals(THREE,{scene,renderer,ground,sun:sunLight,hemi:hemiLight,width:ARENA_WIDTH,height:ARENA_DEPTH,terrain});
 const soundscape=createSoundscape();
 const baseAt=(x,y)=>terrain.surface(worldX(x),worldZ(y));
@@ -1696,7 +1698,7 @@ function spawnEnemy() {
     default: x = -margin; y = rand(0, ARENA_DEPTH); break;
   }
 
-  if(world.active()){const a=rand(0,Math.PI*2),r=rand(14,28);x=clamp(player.x+Math.cos(a)*r,2,ARENA_WIDTH-2);y=clamp(player.y+Math.sin(a)*r,2,ARENA_DEPTH-2);}
+  if(world.active()){const a=rand(0,Math.PI*2),r=rand(14,28);x=player.x+Math.cos(a)*r;y=player.y+Math.sin(a)*r;if(world.arena()){x=clamp(x,2,ARENA_WIDTH-2);y=clamp(y,2,ARENA_DEPTH-2);}}
   // Dirección aleatoria, con leve tendencia hacia el centro del área
   // para asegurar que crucen la zona de juego en lugar de bordearla.
   const toCenterAngle = Math.atan2((world.active()?player.y:ARENA_DEPTH/2)-y,(world.active()?player.x:ARENA_WIDTH/2)-x);
@@ -1757,8 +1759,8 @@ function spawnPickup() {
   mesh.group.scale.setScalar(POWERUP.radius);
   scene.add(mesh.group);
   pickups.push({
-    x: rand(8, ARENA_WIDTH - 8),
-    y: rand(8, ARENA_DEPTH - 8),
+    x: world.active()&&!world.arena()?player.x+rand(-22,22):rand(8,ARENA_WIDTH-8),
+    y: world.active()&&!world.arena()?player.y+rand(-22,22):rand(8,ARENA_DEPTH-8),
     radius: POWERUP.radius,
     pulse: 0,
     mesh
@@ -1886,8 +1888,7 @@ function update(dt) {
   player.y += player.vy * dt;
 
   // Mantener al jugador dentro del área de juego
-  player.x = clamp(player.x, levelDef.radius, ARENA_WIDTH - levelDef.radius);
-  player.y = clamp(player.y, levelDef.radius, ARENA_DEPTH - levelDef.radius);
+  if(!world.active()||world.arena()){player.x=clamp(player.x,levelDef.radius,ARENA_WIDTH-levelDef.radius);player.y=clamp(player.y,levelDef.radius,ARENA_DEPTH-levelDef.radius);}
 
   // --- Colisión con rocas (obstáculos sólidos): empuja al jugador fuera de la roca ---
   for (const o of obstacles) {
@@ -1946,7 +1947,7 @@ function update(dt) {
     e.y += e.vy * dt;
     e.wobble += dt * 6;
 
-    if (!enemyDef.isRival && (e.x < -margin || e.x > ARENA_WIDTH + margin || e.y < -margin || e.y > ARENA_DEPTH + margin || (world.active()&&!e.ally&&dist(player,e)>54))) {
+    if (!enemyDef.isRival && ((!world.active()||world.arena())?(e.x < -margin || e.x > ARENA_WIDTH + margin || e.y < -margin || e.y > ARENA_DEPTH + margin):(!e.ally&&dist(player,e)>54))) {
       disposePlayerMesh(e.mesh);
       enemies.splice(i, 1);
       continue;
@@ -2198,6 +2199,7 @@ function animateDino(entityMesh, wobble, radius, baseHeight) {
 }
 
 function syncScene(dt) {
+  frontier.update(worldX(player.x),worldZ(player.y),world.active()&&!world.arena());
   const levelDef = PLAYER_LEVELS[player.level];
 
   // --- Jugador ---
@@ -2282,8 +2284,8 @@ function syncScene(dt) {
   // --- Cámara en tercera persona, sigue al jugador con temblor de pantalla ---
   // Ángulo más bajo/lateral (en vez de cenital) para que se vean bien las patas,
   // la cabeza y la cola en lugar de solo el lomo del dinosaurio.
-  const camHeight = (cameraMode===1?55:cameraMode===2?7:cameraMode===3?30:18) + player.level * 1.5 + (levelDef.flying ? levelDef.flightHeight : 0);
-  const camDist = (cameraMode===1?8:cameraMode===2?10:cameraMode===3?38:25) + player.level * 2 + Math.min(4,playerSpeed*.25);
+  const camHeight = (cameraMode===1?55:cameraMode===2?3.7:cameraMode===3?30:6.5) + player.level * 1.5 + (levelDef.flying ? levelDef.flightHeight : 0);
+  const camDist = (cameraMode===1?8:cameraMode===2?7:cameraMode===3?38:13) + player.level * 2 + Math.min(4,playerSpeed*.25);
   const observed=world.spectator()&&enemies.length?enemies[Math.floor(gameTime/12)%enemies.length].mesh.group:player.mesh.group;
   const targetCamX = observed.position.x;
   const targetCamZ = observed.position.z + camDist;
@@ -2318,7 +2320,7 @@ function gameLoop(timestamp) {
   cameraBtn.style.display=running?'block':'none';diveBtn.style.display=running&&world.active()&&AQUATIC.includes(selectedSpecies)&&world.inWater(player)?'block':'none';diveBtn.textContent=dive?'Subir':'Bucear';
   if(!running)soundscape.tick(dt,{running:false,speed:0,weather:'',wet:false,airborne:false});
   const menuOpen=!startScreen.classList.contains('hidden');previewBadge.style.display=menuOpen?'block':'none';
-  if(menuOpen){if(previewDirty){previewDirty=false;clearDynamicSceneObjects();enemies=[];particles=[];floatingTexts=[];pickups=[];shockwaves=[];PLAYER_LEVELS=buildPlayerLevels(selectedSpecies,'survival');player={x:ARENA_WIDTH/2,y:ARENA_DEPTH/2,vx:0,vy:0,level:3,xp:0,lives:3,angle:0,trail:[],mesh:null};rebuildPlayerMesh();}
+  if(menuOpen){frontier.clear();if(previewDirty){previewDirty=false;clearDynamicSceneObjects();enemies=[];particles=[];floatingTexts=[];pickups=[];shockwaves=[];PLAYER_LEVELS=buildPlayerLevels(selectedSpecies,'survival');player={x:ARENA_WIDTH/2,y:ARENA_DEPTH/2,vx:0,vy:0,level:3,xp:0,lives:3,angle:0,trail:[],mesh:null};rebuildPlayerMesh();}
     const g=player.mesh.group;g.visible=true;g.position.set(0,terrain.surface(0,0),0);g.rotation.y+=dt*.27;if(player.mesh.isRealModel){player.mesh.mixer.update(dt*.5)}else animateDino(player.mesh,timestamp*.0015,PLAYER_LEVELS[player.level].radius,terrain.surface(0,0));camera.position.set(10,8.8,15);camera.lookAt(innerWidth>700?-4.6:0,terrain.surface(0,0)+2.2,0);visual.tick(dt,{camera,player:g,age:0,running:false,arcade:true});}
   renderer.render(scene, camera);
   requestAnimationFrame(gameLoop);

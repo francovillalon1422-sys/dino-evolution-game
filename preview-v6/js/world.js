@@ -34,12 +34,12 @@ export function tickNeeds(s,dt,region,moving){
 export function checkpointValid(c,w,h){
   return !!c&&c.version===1&&['survival','sandbox','extinction','story','arena','spectator'].includes(c.mode)&&SPECIES_KEYS.includes(c.species)&&
     Number.isInteger(c.level)&&c.level>=1&&c.level<=4&&Number.isInteger(c.lives)&&c.lives>=1&&c.lives<=3&&
-    finite(c.x,0,w)&&finite(c.y,0,h)&&finite(c.xp,0,1e9)&&finite(c.score,0,1e9)&&
+    finite(c.x,-1e7,1e7)&&finite(c.y,-1e7,1e7)&&finite(c.xp,0,1e9)&&finite(c.score,0,1e9)&&
     ['hunger','thirst','stamina'].every(k=>finite(c[k],0,100))&&finite(c.age,0,1e8)&&
     ['food','drinks','events'].every(k=>finite(c[k],0,1e8))&&Array.isArray(c.visited)&&c.visited.every(k=>REGIONS.some(r=>r.key===k))&&
     ['', 'Resistencia', 'Agilidad', 'Metabolismo'].includes(c.mutation)&&
     Number.isInteger(c.generation)&&c.generation>=1&&['eggs','offspring','fossils','bosses'].every(k=>finite(c[k],0,1e8))&&
-    (c.nest===null||(c.nest&&finite(c.nest.x,0,w)&&finite(c.nest.y,0,h)&&finite(c.nest.progress,0,30)))&&Array.isArray(c.territories)&&c.territories.every(k=>REGIONS.some(r=>r.key===k))&&finite(c.seed,0,4294967295)&&finite(c.hp,0.000001,100)&&validProgress(c.progress);
+    (c.nest===null||(c.nest&&finite(c.nest.x,-1e7,1e7)&&finite(c.nest.y,-1e7,1e7)&&finite(c.nest.progress,0,30)))&&Array.isArray(c.territories)&&c.territories.every(k=>REGIONS.some(r=>r.key===k))&&finite(c.seed,0,4294967295)&&finite(c.hp,0.000001,100)&&validProgress(c.progress);
 }
 export function createWorld({THREE,scene,container,width,height,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes,obstacles=[],heightAt=()=>0}){
   let state=null, region=null, resources=[], scenery=[], allyCount=0, hudClock=0, saveClock=0, lastMessage='', messageLeft=0,nestMesh=null,hazard=null,scentLeft=0;
@@ -78,7 +78,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   function buildNest(p){if(!state||p.level<3||state.nest||state.offspring>0||state.hunger<35){notify('Necesitas nivel 3, alimento y no tener crías');return}state.hunger-=20;state.eggs++;state.nest={x:p.x,y:p.y,progress:0};showNest();notify('Nido creado: permanece cerca durante 30 segundos')}
   function inherit(p){if(!state||state.offspring<1)return false;state.offspring--;state.generation++;if(!state.mutation)state.mutation=['Resistencia','Agilidad','Metabolismo'][Math.floor(Math.random()*3)];state.hunger=75;state.thirst=75;state.stamina=100;state.nest=null;showNest();notify('Tu descendiente continúa el linaje');return true}
   function scent(p){if(!state)return;scentLeft=8;const near=resources.filter(r=>r.cooldown===0).sort((a,b)=>distance(a,p)-distance(b,p))[0];if(near)notify('Recurso próximo: '+({water:'agua',food:'vegetación',fossil:'fósil'})[near.kind]+' · '+Math.round(distance(p,near))+' m')}
-  function eventHazard(p){disposeMesh(hazard?.mesh);const x=clamp(p.x+(Math.random()-.5)*16,5,width-5),y=clamp(p.y+(Math.random()-.5)*16,5,height-5);const mesh=new THREE.Mesh(new THREE.CylinderGeometry(6,6,.07,24),new THREE.MeshStandardMaterial({color:0xfe572a,transparent:true,opacity:.45,emissive:0x6d1700}));mesh.position.set(worldX(x),heightAt(x,y)+.1,worldZ(y));scene.add(mesh);hazard={x,y,mesh,left:4};notify('¡Alerta de impacto! Sal del círculo rojo')}
+  function eventHazard(p){disposeMesh(hazard?.mesh);const x=p.x+(Math.random()-.5)*16,y=p.y+(Math.random()-.5)*16;const mesh=new THREE.Mesh(new THREE.CylinderGeometry(6,6,.07,24),new THREE.MeshStandardMaterial({color:0xfe572a,transparent:true,opacity:.45,emissive:0x6d1700}));mesh.position.set(worldX(x),heightAt(x,y)+.1,worldZ(y));scene.add(mesh);hazard={x,y,mesh,left:4};notify('¡Alerta de impacto! Sal del círculo rojo')}
   function makeResource(kind,x,y){
     const water=kind==='water', fossil=kind==='fossil';
     const mesh=new THREE.Mesh(water?new THREE.CylinderGeometry(2.7,2.7,0.08,16):fossil?new THREE.OctahedronGeometry(0.65):new THREE.IcosahedronGeometry(0.9,0),
@@ -109,8 +109,10 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     if(checkpoint&&checkpointValid(checkpoint,width,height)){
       for(const key of ['hunger','thirst','stamina','age','food','drinks','events','visited','mutation','generation','eggs','offspring','fossils','bosses','nest','storyDone','territories','seed','progress'])state[key]=checkpoint[key];
     }
-    populate();showNest();notify('Busca agua azul y alimento verde. Los fósiles brillantes dan experiencia.');
+    frontierKey='';populate();showNest();notify('Busca agua azul y alimento verde. Los fósiles brillantes dan experiencia.');
   }
+  let frontierKey='';
+  function frontierResources(p){const i=Math.floor(p.x/40),j=Math.floor(p.y/40),key=i+','+j;if(key===frontierKey)return;frontierKey=key;for(const r of resources.filter(r=>r.frontier))disposeMesh(r.mesh);resources=resources.filter(r=>!r.frontier);for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){const x=a*40+20,y=b*40+20;if(x>=0&&x<=width&&y>=0&&y<=height)continue;for(const [kind,dx,dy] of [['water',-7,0],['food',7,5],['fossil',0,-9]]){makeResource(kind,x+dx,y+dy);resources[resources.length-1].frontier=true}}}
   function collect(p,dt,grant){
     for(const r of resources){
       if(r.cooldown>0){r.cooldown=Math.max(0,r.cooldown-dt);r.mesh.visible=r.cooldown===0;continue}
@@ -143,7 +145,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     scene.fog.near=state.weather==='Niebla'?12:state.weather==='Tormenta'?24:40;
     scene.fog.far=state.weather==='Niebla'?40:state.weather==='Tormenta'?60:95;
     if(state.mode==='spectator'){hudClock+=dt;if(hudClock>=.25){hudClock=0;render(p)}return}
-    if(state.mode!=='arena')collect(p,dt,grant);
+    if(state.mode!=='arena'){frontierResources(p);collect(p,dt,grant);}
     if(!moving&&state.hunger>45&&state.thirst>45&&p.hp>0&&p.hp<100)p.hp=Math.min(100,p.hp+dt*(1.1+state.progress.skills.recovery*.8));
     if(state.visited.length===REGIONS.length)unlock('explorer');if(p.level===4)unlock('apex');if(state.age>=120)unlock('survivor');
     if(state.nest&&distance(p,state.nest)<6){state.nest.progress+=dt;if(state.nest.progress>=30){state.nest=null;state.offspring++;showNest();grant(100,60);notify('¡Ha nacido una cría!');unlock('parent')}}
@@ -178,7 +180,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   function speedFactor(){if(!state)return 1;return (state.stamina<15?.65:1)*(state.mutation==='Agilidad'?1.15:1)*(AQUATIC.includes(state.species)?(region?.key==='oceano'?1.25:.35):region?.key==='oceano'&&!FLYING.includes(state.species)&&state.species!=='spino'?.55:state.species==='spino'&&['pantano','oceano'].includes(region?.key)?1.3:1)}
   function recruit(p,enemies,defs){if(!state||p.level<2){notify('Manada disponible desde nivel 2');return}const allies=enemies.filter(e=>e.ally);if(allies.length>=3){notify('Manada completa');return}const candidate=enemies.filter(e=>!e.ally&&!defs[e.type].isRival&&defs[e.type].level<=p.level&&distance(e,p)<12).sort((a,b)=>distance(a,p)-distance(b,p))[0];if(!candidate){notify('Acércate a una criatura de tu nivel o menor');return}candidate.ally=true;allyCount++;notify('Nuevo compañero de manada')}
   function claim(p,grant){if(!state||p.level<3){notify('Territorio disponible desde nivel 3');return}const r=regionAt(p.x,p.y,width,height);if(state.territories.includes(r.key)){notify('Este territorio ya te pertenece');return}state.territories.push(r.key);grant(75,30);notify('Territorio conquistado: '+r.name)}
-  function inWater(p){return regionAt(p.x,p.y,width,height).key==='oceano'}
+  function inWater(p){return p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height&&regionAt(p.x,p.y,width,height).key==='oceano'}
   function steer(e,enemies,p,def,defs,dt){
     if(!state||def.isRival)return;
     if(e.ally){const d=distance(e,p),a=Math.atan2(p.y-e.y,p.x-e.x);e.vx=d>4?Math.cos(a)*Math.min(12,d):0;e.vy=d>4?Math.sin(a)*Math.min(12,d):0;return;}
