@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6 · ASCENSION</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.1 · ASCENSION</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -1108,10 +1108,10 @@ function loadRealModel(variant) {
 }
 
 function preloadRealModels() {
-  return Promise.all(Object.keys(REAL_MODEL_CONFIG).map(loadRealModel));
+  return Promise.allSettled(Object.keys(REAL_MODEL_CONFIG).map(loadRealModel));
 }
 preloadRealModels()
-  .then(() => { realModelsReady = true; previewDirty=true; })
+  .then(() => { realModelsReady = Object.keys(realModelCache).length>0; previewDirty=true; })
   .catch((err) => { console.warn('No se pudieron cargar los modelos 3D reales, se usará el modelo generado por código.', err); });
 
 // Recolorea un material preservando su luminosidad original (para que la sombra/luz
@@ -1459,7 +1459,7 @@ for (let i = 0; i < TRAIL_LENGTH; i++) {
 
 function clearDynamicSceneObjects() {
   if (player && player.mesh) disposePlayerMesh(player.mesh);
-  for (const e of (enemies || [])) { disposeObject3D(e.mesh.group); scene.remove(e.mesh.group); }
+  for (const e of (enemies || [])) { disposePlayerMesh(e.mesh); }
   for (const p of (pickups || [])) { disposeObject3D(p.mesh.group); scene.remove(p.mesh.group); }
   for (const p of (particles || [])) { disposeObject3D(p.mesh); scene.remove(p.mesh); }
   for (const s of (shockwaves || [])) { disposeObject3D(s.mesh); scene.remove(s.mesh); }
@@ -1472,7 +1472,7 @@ function rebuildPlayerMesh() {
   // El nivel máximo (volador) usa una silueta compartida; los niveles 1-3 usan la especie elegida
   const variant = levelDef.flying ? 'flyer' : SPECIES[selectedSpecies].variant;
 
-  if (realModelsReady && REAL_MODEL_CONFIG[variant]) {
+  if (realModelCache[variant]) {
     player.mesh = buildRealPlayerModel(variant, levelDef.radius, getSkinConfig(selectedSpecies));
   } else {
     player.mesh = buildDinoGroup(levelDef, variant, player.level);
@@ -1640,6 +1640,44 @@ function pickEnemyType() {
   return 'giant';
 }
 
+// Use the same rigged dinosaur models as the player, even in Arcade.
+// Different natural tints distinguish individuals without changing their anatomy.
+const NPC_ROSTER={
+  small:['raptor','raptor','trike'],
+  medium:['trike','rex','raptor'],
+  giant:['rex','trike','rex'],
+  rival:['rex']
+};
+const NPC_COLORS={
+  raptor:['#827953','#667e51','#a48863'],
+  trike:['#8b836a','#647b69','#83735b'],
+  rex:['#73674b','#8a785b','#67765e'],
+  rival:['#743b28']
+};
+function pickNPC(type,rng=Math.random){
+  const pool=NPC_ROSTER[type]||NPC_ROSTER.small;
+  const species=pool[Math.min(pool.length-1,Math.floor(rng()*pool.length))];
+  const colors=NPC_COLORS[type==='rival'?'rival':species];
+  return {species,tint:colors[Math.min(colors.length-1,Math.floor(rng()*colors.length))]};
+}
+function buildNPC(species,radius,level,tint){
+  const variant=SPECIES[species].variant;
+  if(realModelCache[variant]){
+    return buildRealPlayerModel(variant,radius,{colors:{color:tint}});
+  }
+  const base=SPECIES[species].levels[Math.min(3,level)];
+  const mesh=buildDinoGroup({...base,color:tint},variant,level);
+  mesh.group.scale.setScalar(radius);
+  return mesh;
+}
+function animateNPC(mesh,dt,speed,wobble,radius,height){
+  if(!mesh.isRealModel){animateDino(mesh,wobble,radius,height);return}
+  const idle=!!mesh.idleAction&&speed<.6,run=!!mesh.runAction&&speed>7.5;
+  if(mesh.walkAction){mesh.walkAction.setEffectiveWeight(idle||run?0:1);mesh.walkAction.timeScale=clamp(speed/4,.05,2.2)}
+  if(mesh.idleAction)mesh.idleAction.setEffectiveWeight(idle?1:0);
+  if(mesh.runAction)mesh.runAction.setEffectiveWeight(run?1:0);
+  mesh.mixer.update(dt);mesh.group.position.y=height;
+}
 function spawnEnemy() {
   const typeKey = pickEnemyType();
   const def = ENEMY_TYPES[typeKey];
@@ -1661,15 +1699,12 @@ function spawnEnemy() {
   const toCenterAngle = Math.atan2((world.active()?player.y:ARENA_DEPTH/2)-y,(world.active()?player.x:ARENA_WIDTH/2)-x);
   const angle = toCenterAngle + rand(-0.9, 0.9);
 
-  const candidates=typeKey==='small'?['raptor','dilo','pachy','iguano']:typeKey==='medium'?['trike','stego','anky','para']:['rex','spino','giga','allo'];
-  const species=world.active()?candidates[Math.floor(rand(0,candidates.length))]:null;
-  const model=species?SPECIES[species]:null;
-  const mesh=buildDinoGroup(model?model.levels[Math.min(3,def.level)]:def,model?.variant||def.variant,def.level);
-  mesh.group.scale.setScalar(def.radius);
+  const {species,tint}=pickNPC(typeKey);
+  const mesh=buildNPC(species,def.radius,def.level,tint);
   scene.add(mesh.group);
 
   enemies.push({
-    type: typeKey,species,hp:enemyHP(def.level),maxHP:enemyHP(def.level),
+    type: typeKey,species,tint,hp:enemyHP(def.level),maxHP:enemyHP(def.level),
     x, y,
     vx: Math.cos(angle) * def.speed,
     vy: Math.sin(angle) * def.speed,
@@ -1694,12 +1729,12 @@ function spawnRival() {
     default: x = -margin; y = rand(0, ARENA_DEPTH); break;
   }
 
-  const mesh = buildDinoGroup(def, def.variant, def.level);
-  mesh.group.scale.setScalar(def.radius);
+  const {species,tint}=pickNPC('rival');
+  const mesh=buildNPC(species,def.radius,def.level,tint);
   scene.add(mesh.group);
 
   enemies.push({
-    type: 'rival',hp:enemyHP(def.level,true),maxHP:enemyHP(def.level,true),
+    type: 'rival',species,tint,hp:enemyHP(def.level,true),maxHP:enemyHP(def.level,true),
     x, y,
     vx: 0, vy: 0,
     radius: def.radius,
@@ -1895,8 +1930,7 @@ function update(dt) {
       e.vy = Math.sin(seekAngle) * enemyDef.speed;
       e.rivalLife -= dt;
       if (e.rivalLife <= 0) {
-        disposeObject3D(e.mesh.group);
-        scene.remove(e.mesh.group);
+        disposePlayerMesh(e.mesh);
         enemies.splice(i, 1);
         rivalActive = false;
         rivalSpawnTimer = rand(RIVAL_SPAWN_INTERVAL[0], RIVAL_SPAWN_INTERVAL[1]);
@@ -1910,8 +1944,7 @@ function update(dt) {
     e.wobble += dt * 6;
 
     if (!enemyDef.isRival && (e.x < -margin || e.x > ARENA_WIDTH + margin || e.y < -margin || e.y > ARENA_DEPTH + margin || (world.active()&&!e.ally&&dist(player,e)>54))) {
-      disposeObject3D(e.mesh.group);
-      scene.remove(e.mesh.group);
+      disposePlayerMesh(e.mesh);
       enemies.splice(i, 1);
       continue;
     }
@@ -1922,7 +1955,7 @@ function update(dt) {
     if (d < levelDef.radius + e.radius+(world.active()&&dashActive?1.3:0)) {
       if(world.active()){
         const offensive=dashActive||(!world.herbivore()&&enemyDef.level<=player.level);
-        if(offensive&&attackTimer<=0){attackTimer=dashActive?.48:.85;const damage=attackDamage(player.level,world.skill('power'),dashActive);e.hp=Math.max(0,e.hp-damage);spawnFloatingText(e.x,e.y,'−'+damage);sfxBite();if(e.hp<=0){world.eaten();world.victory(!!enemyDef.isRival);registerEat(enemyDef.points,enemyDef.xp,e.x,e.y,enemyDef.color,!!enemyDef.isRival);if(enemyDef.isRival){rivalActive=false;rivalSpawnTimer=rand(RIVAL_SPAWN_INTERVAL[0],RIVAL_SPAWN_INTERVAL[1]);spawnFloatingText(e.x,e.y,'¡GUARDIÁN DERROTADO!')}disposeObject3D(e.mesh.group);scene.remove(e.mesh.group);enemies.splice(i,1);continue}}
+        if(offensive&&attackTimer<=0){attackTimer=dashActive?.48:.85;const damage=attackDamage(player.level,world.skill('power'),dashActive);e.hp=Math.max(0,e.hp-damage);spawnFloatingText(e.x,e.y,'−'+damage);sfxBite();if(e.hp<=0){world.eaten();world.victory(!!enemyDef.isRival);registerEat(enemyDef.points,enemyDef.xp,e.x,e.y,enemyDef.color,!!enemyDef.isRival);if(enemyDef.isRival){rivalActive=false;rivalSpawnTimer=rand(RIVAL_SPAWN_INTERVAL[0],RIVAL_SPAWN_INTERVAL[1]);spawnFloatingText(e.x,e.y,'¡GUARDIÁN DERROTADO!')}disposePlayerMesh(e.mesh);enemies.splice(i,1);continue}}
         if(!world.sandbox()&&invulnTimer<=0&&(enemyDef.isRival||enemyDef.level>player.level||offensive&&!dashActive)){takeDamage(e);if(!running)return}continue;
       }
       // El Mordisco Feroz permite comer un nivel por encima del propio
@@ -1936,8 +1969,7 @@ function update(dt) {
           rivalActive = false;
           rivalSpawnTimer = rand(RIVAL_SPAWN_INTERVAL[0], RIVAL_SPAWN_INTERVAL[1]);
         }
-        disposeObject3D(e.mesh.group);
-        scene.remove(e.mesh.group);
+        disposePlayerMesh(e.mesh);
         enemies.splice(i, 1);
       } else if (!world.sandbox() && invulnTimer <= 0 && (!world.herbivore() || enemyDef.level > player.level || enemyDef.isRival)) {
         // El enemigo es más grande: el jugador recibe daño
@@ -1949,7 +1981,7 @@ function update(dt) {
 
   world.hunt(enemies,ENEMY_TYPES,dt,(e)=>{
     const i=enemies.indexOf(e); if(i<0)return;
-    disposeObject3D(e.mesh.group);scene.remove(e.mesh.group);enemies.splice(i,1);
+    disposePlayerMesh(e.mesh);enemies.splice(i,1);
   });
 
   // --- Power-ups (comida especial): sin riesgo, cualquier nivel la puede comer ---
@@ -2188,12 +2220,13 @@ function syncScene(dt) {
 
   // --- Enemigos ---
   for (const e of enemies) {
+    if(!e.mesh.isRealModel&&realModelCache[SPECIES[e.species]?.variant]){disposePlayerMesh(e.mesh);e.mesh=buildNPC(e.species,e.radius,ENEMY_TYPES[e.type].level,e.tint);scene.add(e.mesh.group)}
     e.mesh.group.position.x = worldX(e.x);
     e.mesh.group.position.z = worldZ(e.y);
     const targetAngle = Math.atan2(-e.vy, e.vx);
     e.angle += shortestAngleDelta(targetAngle, e.angle) * clamp(dt * 6, 0, 1);
     e.mesh.group.rotation.y = e.angle;
-    animateDino(e.mesh, e.wobble, e.radius,baseAt(e.x,e.y));
+    animateNPC(e.mesh,dt,Math.hypot(e.vx,e.vy),e.wobble,e.radius,baseAt(e.x,e.y));
   }
 
   // --- Power-ups (gemas pulsantes y rotando) ---
@@ -2348,7 +2381,7 @@ muteBtn.addEventListener('click', toggleMute);
 const world = createWorld({THREE,scene,container,width:ARENA_WIDTH,height:ARENA_DEPTH,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes:BIOMES,obstacles,heightAt:baseAt});
 let attackTimer=0,paused=false,evolutionFlash=0;const combatPanel=document.createElement('div');combatPanel.className='combat-panel';combatPanel.hidden=true;combatPanel.innerHTML='<span>Vitalidad <b></b></span><div class="health-track"><i></i></div>';container.appendChild(combatPanel);
 const enemyLabels=Array.from({length:8},()=>{const el=document.createElement('div');el.className='enemy-label';el.hidden=true;el.innerHTML='<span></span><div><i></i></div>';container.appendChild(el);return el});
-function renderCombatHUD(){if(!world.active()||world.spectator()){enemyLabels.forEach(l=>l.hidden=true);return}const hp=player.hp??100;combatPanel.querySelector('b').textContent=Math.ceil(hp)+'/100';combatPanel.querySelector('i').style.width=hp+'%';const near=enemies.filter(e=>!e.ally&&dist(player,e)<24).sort((a,b)=>dist(player,a)-dist(player,b)).slice(0,8);enemyLabels.forEach((l,i)=>{const e=near[i];if(!e){l.hidden=true;return}const q=worldToScreen(e.mesh.group.position.x,e.mesh.group.position.y+e.radius*2.7,e.mesh.group.position.z);l.hidden=q.behind||q.x<0||q.y<0||q.x>container.clientWidth||q.y>container.clientHeight;l.style.left=q.x+'px';l.style.top=q.y+'px';l.querySelector('span').textContent=e.type==='rival'?'GUARDIÁN ÁPEX':CATALOG[e.species]?.[0]||'Rival';l.querySelector('i').style.width=100*e.hp/e.maxHP+'%'})}
+function renderCombatHUD(){if(!world.active()||world.spectator()){enemyLabels.forEach(l=>l.hidden=true);return}const hp=player.hp??100;combatPanel.querySelector('b').textContent=Math.ceil(hp)+'/100';combatPanel.querySelector('i').style.width=hp+'%';const near=enemies.filter(e=>!e.ally&&dist(player,e)<24).sort((a,b)=>dist(player,a)-dist(player,b)).slice(0,8);enemyLabels.forEach((l,i)=>{const e=near[i];if(!e){l.hidden=true;return}const q=worldToScreen(e.mesh.group.position.x,e.mesh.group.position.y+e.radius*2.7,e.mesh.group.position.z);l.hidden=q.behind||q.x<0||q.y<0||q.x>container.clientWidth||q.y>container.clientHeight;l.style.left=q.x+'px';l.style.top=q.y+'px';l.querySelector('span').textContent=e.type==='rival'?'T-REX · GUARDIÁN ÁPEX':CATALOG[e.species]?.[0]||'Rival';l.querySelector('i').style.width=100*e.hp/e.maxHP+'%'})}
 const evolutionBanner=document.createElement('div');evolutionBanner.className='evolution-banner';evolutionBanner.textContent='EVOLUCIÓN';evolutionBanner.style.opacity='0';container.appendChild(evolutionBanner);
 const pauseButton=document.createElement('button');pauseButton.className='pause-button';pauseButton.textContent='Ⅱ';pauseButton.setAttribute('aria-label','Pausa');pauseButton.hidden=true;container.appendChild(pauseButton);const pausePanel=document.createElement('section');pausePanel.className='pause-panel';pausePanel.hidden=true;pausePanel.innerHTML='<h2>Partida en pausa</h2><button data-resume>Continuar</button><button data-save>Guardar partida</button><button data-exit>Volver al menú</button><p aria-live="polite"></p>';container.appendChild(pausePanel);
 function togglePause(){if(!running)return;if(world.journalOpen()){world.closeJournal();return}paused=!paused;pausePanel.hidden=!paused;for(const k of Object.keys(keys))keys[k]=false;resetJoystick();wantDash=false}pauseButton.addEventListener('click',togglePause);pausePanel.querySelector('[data-resume]').addEventListener('click',togglePause);pausePanel.querySelector('[data-save]').addEventListener('click',()=>{pausePanel.querySelector('p').textContent=world.save(player,score)?'Guardado correctamente':'Guardado disponible en modos de mundo'});pausePanel.querySelector('[data-exit]').addEventListener('click',()=>{if(world.active()&&!world.save(player,score)){pausePanel.querySelector('p').textContent='No se pudo guardar';return}running=false;paused=false;pausePanel.hidden=true;world.leave();previewDirty=true;startScreen.classList.remove('hidden')});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat)togglePause()});
