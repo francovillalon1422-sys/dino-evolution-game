@@ -20,7 +20,7 @@ const remove=key=>{try{localStorage.removeItem(key)}catch{}};
 const finite=(n,a,b)=>typeof n==='number'&&Number.isFinite(n)&&n>=a&&n<=b;
 export function regionAt(x,y,w,h){return REGIONS[(y>=h/2?2:0)+(x>=w/2?1:0)]}
 export function newRun(mode,species){
-  return {mode,species,hunger:100,thirst:100,stamina:100,age:0,food:0,drinks:0,events:0,visited:[],mutation:'',generation:1,eggs:0,offspring:0,fossils:0,bosses:0,nest:null,weather:'Despejado',weatherLeft:32,damageClock:0};
+  return {mode,species,hunger:100,thirst:100,stamina:100,age:0,food:0,drinks:0,events:0,visited:[],mutation:'',generation:1,eggs:0,offspring:0,fossils:0,bosses:0,nest:null,storyDone:false,weather:'Despejado',weatherLeft:32,damageClock:0};
 }
 export function tickNeeds(s,dt,region,moving){
   if(s.mode==='sandbox')return;
@@ -41,8 +41,8 @@ export function checkpointValid(c,w,h){
 }
 export function createWorld({THREE,scene,container,width,height,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes,obstacles=[]}){
   let state=null, region=null, resources=[], hudClock=0, saveClock=0, lastMessage='', messageLeft=0,nestMesh=null,hazard=null,scentLeft=0;
-  const achievements={explorer:'Explorador',fossil:'Paleontólogo',parent:'Primera cría',apex:'Dominante',survivor:'Superviviente'};
-  function unlock(k){if(state?.mode==='sandbox')return;const a=read(ACH,{});if(!a[k]){a[k]=true;write(ACH,a);notify('Logro: '+achievements[k])}}
+  let earned=read(ACH,{});const achievements={explorer:'Explorador',fossil:'Paleontólogo',parent:'Primera cría',apex:'Dominante',survivor:'Superviviente'};
+  function unlock(k){if(state?.mode==='sandbox')return;if(!earned[k]){earned[k]=true;write(ACH,earned);notify('Logro: '+achievements[k])}}
   const overlay=document.getElementById('start-screen');
   const options=document.createElement('div');
   options.className='world-options';
@@ -97,7 +97,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
     hud.hidden=!state;
     if(!state)return;
     if(checkpoint&&checkpointValid(checkpoint,width,height)){
-      for(const key of ['hunger','thirst','stamina','age','food','drinks','events','visited','mutation','generation','eggs','offspring','fossils','bosses','nest'])state[key]=checkpoint[key];
+      for(const key of ['hunger','thirst','stamina','age','food','drinks','events','visited','mutation','generation','eggs','offspring','fossils','bosses','nest','storyDone'])state[key]=checkpoint[key];
     }
     populate();showNest();notify('Busca agua azul y alimento verde. Los fósiles brillantes dan experiencia.');
   }
@@ -185,7 +185,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   function save(p,score){
     if(!state||p.lives<=0)return false;
     const c={version:1,mode:state.mode,species:state.species,x:p.x,y:p.y,level:p.level,xp:p.xp,lives:p.lives,score};
-    for(const key of ['hunger','thirst','stamina','age','food','drinks','events','visited','mutation','generation','eggs','offspring','fossils','bosses','nest'])c[key]=state[key];
+    for(const key of ['hunger','thirst','stamina','age','food','drinks','events','visited','mutation','generation','eggs','offspring','fossils','bosses','nest','storyDone'])c[key]=state[key];
     saveClock=0;return write(SAVE,c)
   }
   function finish(score){
