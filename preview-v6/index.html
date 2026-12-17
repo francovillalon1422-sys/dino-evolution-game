@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.2 · ASCENSION</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6.3 · ASCENSION</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -494,7 +494,7 @@
       <li><b>Peligro:</b> evita a los dinosaurios de nivel mayor, ¡te quitarán una vida! Cuidado con el <b>Rival Ápex</b>, un cazador único que te persigue.</li>
       <li><b>Combo:</b> come rápido y seguido para multiplicar tus puntos</li>
       <li><b>Mordisco Feroz:</b> pulsa ESPACIO (o el botón 🦷) para un ataque especial que te permite comer un nivel por encima del tuyo durante unos segundos</li>
-      <li><b>Arcade:</b> evoluciona hasta el Volador Ápex. <b>Supervivencia:</b> busca agua, alimento y fósiles; el Triceratops come plantas y usa su embestida para defenderse.</li>
+      <li><b>Arcade:</b> evoluciona hasta el Pteranodon Ápex. <b>Supervivencia:</b> busca agua, alimento y fósiles; el Triceratops come plantas y usa su embestida para defenderse.</li>
     </ul>
 
     <details class="menu-help"><summary>Controles y objetivos</summary><p>WASD o flechas para moverse, espacio para habilidad. En móvil: joystick y botón de ataque. Busca agua, alimento y fósiles en supervivencia. Usa Cámara para cambiar perspectiva.</p></details>
@@ -647,7 +647,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // vertical) eso deja un campo de visión horizontal muy estrecho y todo se ve
 // como con zoom. Aquí recalculamos el FOV vertical para mantener siempre un
 // campo de visión horizontal razonable, sin importar la proporción de pantalla.
-const TARGET_HFOV_DEG = 78;
+const TARGET_HFOV_DEG = 90;
 function resizeRenderer() {
   const w = container.clientWidth, h = container.clientHeight;
   const aspect = w / h;
@@ -925,7 +925,7 @@ const SPECIES = {
 
 // Nivel 4: evolución final compartida por cualquier especie — un ápex volador
 const FLYER_LEVEL = {
-  title: 'Volador Ápex', radius: 3.0, color: '#c9d6e0', dark: '#5c6b75', light: '#eef4f8',
+  title: 'Pteranodon Ápex', radius: 3.0, color: '#a48b64', dark: '#594638', light: '#e5cf9f',
   maxSpeed: 15, xpToNext: Infinity, flying: true, flightHeight: 4.5
 };
 
@@ -1254,7 +1254,7 @@ function buildDinoGroup(palette, variant, detail) {
     .scale.set(bodyScaleXYZ[0] * 0.9, bodyScaleXYZ[1] * 0.7, bodyScaleXYZ[2] * 0.85);
 
   // --- Cola (longitud según especie: corta y robusta en el triceratops, timón corto en el volador) ---
-  const tailLen = variant === 'brachio' ? 2.4 : variant === 'spino' ? 2.5 : variant === 'giant' ? 2.1 : variant === 'small' ? 1.5
+  const tailLen = isFlyer ? .38 : variant === 'brachio' ? 2.4 : variant === 'spino' ? 2.5 : variant === 'giant' ? 2.1 : variant === 'small' ? 1.5
     : variant === 'raptor' ? 2.1 : isQuad ? 1.0 : isFlyer ? 0.9 : 1.8;
   const tail = addTorso(new THREE.ConeGeometry(isQuad ? 0.3 : 0.36, tailLen, 6), matBody, -1.15, bodyY - 0.1, 0);
   tail.rotation.z = Math.PI / 2;
@@ -1266,8 +1266,8 @@ function buildDinoGroup(palette, variant, detail) {
   let wingL = null, wingR = null;
   if (isFlyer) {
     const wingGeo=new THREE.BufferGeometry();
-    wingGeo.setAttribute('position',new THREE.Float32BufferAttribute([.4,0,0,.55,0,.9,-.4,-.12,2.4,-.75,-.08,1.2,-.65,0,.05],3));
-    wingGeo.setIndex([0,1,3,1,2,3,0,3,4]);wingGeo.computeVertexNormals();
+    wingGeo.setAttribute('position',new THREE.Float32BufferAttribute([.38,0,0,.65,.10,1.05,.18,.06,2.05,-.65,-.12,3.4,-.85,-.10,2.25,-1.05,-.06,1.15,-.72,0,.04],3));
+    wingGeo.setIndex([0,1,6,1,2,5,1,5,6,2,3,4,2,4,5]);wingGeo.computeVertexNormals();
     const wingMat=matDark.clone();wingMat.side=THREE.DoubleSide;
     wingR = addTorso(wingGeo, wingMat, -0.1, bodyY + 0.15, 0.15);
     wingR.rotation.x = -0.15;
@@ -1275,6 +1275,8 @@ function buildDinoGroup(palette, variant, detail) {
     wingL = addTorso(wingGeoL, wingMat, -0.1, bodyY + 0.15, -0.15);
     wingL.scale.z = -1;
     wingL.rotation.x = 0.15;
+    for(const wing of [wingR,wingL]){const points=[[.38,0,0],[.65,.10,1.05],[.18,.06,2.05],[-.65,-.12,3.4]];for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]);const bone=new THREE.Mesh(new THREE.CylinderGeometry(.035,.055,a.distanceTo(b),7),matBody);bone.position.copy(a).add(b).multiplyScalar(.5);bone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.sub(a).normalize());wing.add(bone)}}
+    legL.scale.set(.45,.55,.45);legR.scale.set(.45,.55,.45);legL.position.y=.7;legR.position.y=.7;
   }
 
   // --- Brazos pequeños (cazadores bípedos: Rex y Velocirraptor) ---
@@ -1335,8 +1337,7 @@ function buildDinoGroup(palette, variant, detail) {
     }
   } else if (isFlyer) {
     // Cresta ósea detrás de la cabeza, característica del Pteranodon
-    const crest = addTorso(new THREE.ConeGeometry(0.16, 1.0, 4), matDark, 1.3, bodyY + 0.85, 0);
-    crest.rotation.z = -1.85;
+    const crest = addTorso(new THREE.ConeGeometry(.22,1.45,10),matDark,1.17,bodyY+1.05,0);crest.rotation.z=1.05;crest.scale.z=.45;
   }
 
   // --- Cuello (solo el volador): separa visualmente la cabeza del cuerpo, como un pterosaurio ---
@@ -1374,9 +1375,8 @@ function buildDinoGroup(palette, variant, detail) {
   }
 
   // Mandíbula/hocico (pico alargado y sin dientes en el volador)
-  const snoutLen=isFlyer?.66:variant==='spino'||variant==='marine'?.72:.44;
-  addTorso(new THREE.SphereGeometry(.45,12,8),matBody,headX+snoutLen*.6,headY-.035,0).scale.set(snoutLen/.45,.56,isFlyer?.28:.74);
-  const jaw=addTorso(new THREE.SphereGeometry(.36,12,8),matDark,headX+snoutLen*.72,headY-.25,0);jaw.scale.set(snoutLen/.36,.37,isFlyer?.35:.83);
+  const snoutLen=isFlyer?1.2:variant==='spino'||variant==='marine'?.72:.44;
+  let jaw;if(isFlyer){const beak=addTorso(new THREE.ConeGeometry(.25,1.55,10),matLight,headX+.85,headY-.06,0);beak.rotation.z=-Math.PI/2;beak.scale.x=.62;jaw=addTorso(new THREE.ConeGeometry(.16,1.42,10),matDark,headX+.8,headY-.22,0);jaw.rotation.z=-Math.PI/2;jaw.scale.x=.48;}else{addTorso(new THREE.SphereGeometry(.45,12,8),matBody,headX+snoutLen*.6,headY-.035,0).scale.set(snoutLen/.45,.56,.74);jaw=addTorso(new THREE.SphereGeometry(.36,12,8),matDark,headX+snoutLen*.72,headY-.25,0);jaw.scale.set(snoutLen/.36,.37,.83);}
 
   // Dientes (depredadores bípedos y el gigante)
   if (variant === 'rex' || variant === 'giant' || variant === 'raptor') {
@@ -2193,7 +2193,7 @@ function animateDino(entityMesh, wobble, radius, baseHeight) {
   }
   if(entityMesh.tail)entityMesh.tail.rotation.x=Math.sin(wobble*.55)*.12;
   if(entityMesh.head)entityMesh.head.rotation.z=Math.sin(wobble*.5)*.045;
-  if(entityMesh.jaw)entityMesh.jaw.rotation.z=-Math.max(0,Math.sin(wobble*.24))*.08;
+  if(entityMesh.jaw)entityMesh.jaw.rotation.z=(entityMesh.wingL?-Math.PI/2:0)-Math.max(0,Math.sin(wobble*.24))*.08;
   entityMesh.group.position.y = (baseHeight || 0) + Math.sin(wobble) * radius * 0.05;
 }
 
@@ -2282,8 +2282,8 @@ function syncScene(dt) {
   // --- Cámara en tercera persona, sigue al jugador con temblor de pantalla ---
   // Ángulo más bajo/lateral (en vez de cenital) para que se vean bien las patas,
   // la cabeza y la cola en lugar de solo el lomo del dinosaurio.
-  const camHeight = (cameraMode===1?32:cameraMode===2?3.7:6.5) + player.level * 1.1 + (levelDef.flying ? levelDef.flightHeight : 0);
-  const camDist = (cameraMode===1?5:cameraMode===2?7:13) + player.level * 1.6 + Math.min(3,playerSpeed*.22);
+  const camHeight = (cameraMode===1?55:cameraMode===2?7:cameraMode===3?30:18) + player.level * 1.5 + (levelDef.flying ? levelDef.flightHeight : 0);
+  const camDist = (cameraMode===1?8:cameraMode===2?10:cameraMode===3?38:25) + player.level * 2 + Math.min(4,playerSpeed*.25);
   const observed=world.spectator()&&enemies.length?enemies[Math.floor(gameTime/12)%enemies.length].mesh.group:player.mesh.group;
   const targetCamX = observed.position.x;
   const targetCamZ = observed.position.z + camDist;
@@ -2295,7 +2295,7 @@ function syncScene(dt) {
     camera.position.x += rand(-shakeMag, shakeMag);
     camera.position.y += rand(-shakeMag, shakeMag);
   }
-  camera.lookAt(observed.position.x, observed.position.y+(dive?.25:1.5),observed.position.z);
+  const lookAhead=dive||cameraMode===1?0:cameraMode===2?2:6;const heading=world.spectator()?0:Math.hypot(player.vx,player.vy);camera.lookAt(observed.position.x+(heading>1?player.vx/heading*lookAhead:0), observed.position.y+(dive?.25:1.5),observed.position.z+(heading>1?player.vy/heading*lookAhead:0));
   renderCombatHUD();
   visual.tick(dt,{camera,player:player.mesh.group,speed:playerSpeed,age:gameTime,weather:world.weather(),running:true,aquatic:!!levelDef.flying||AQUATIC.includes(selectedSpecies),arcade:!world.active(),spectator:world.spectator(),underwater:dive&&camera.position.y<0});
   soundscape.tick(dt,{running:true,speed:world.spectator()?0:playerSpeed,weather:world.weather(),wet:terrain.ocean(worldX(player.x),worldZ(player.y)),airborne:!!levelDef.flying});
@@ -2390,7 +2390,7 @@ const pauseButton=document.createElement('button');pauseButton.className='pause-
 function togglePause(){if(!running)return;if(world.journalOpen()){world.closeJournal();return}paused=!paused;pausePanel.hidden=!paused;for(const k of Object.keys(keys))keys[k]=false;resetJoystick();wantDash=false}pauseButton.addEventListener('click',togglePause);pausePanel.querySelector('[data-resume]').addEventListener('click',togglePause);pausePanel.querySelector('[data-save]').addEventListener('click',()=>{pausePanel.querySelector('p').textContent=world.save(player,score)?'Guardado correctamente':'Guardado disponible en modos de mundo'});pausePanel.querySelector('[data-exit]').addEventListener('click',()=>{if(world.active()&&!world.save(player,score)){pausePanel.querySelector('p').textContent='No se pudo guardar';return}running=false;paused=false;pausePanel.hidden=true;world.leave();previewDirty=true;startScreen.classList.remove('hidden')});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat)togglePause()});
 let previewDirty=true;const previewBadge=document.createElement('div');previewBadge.id='preview-badge';previewBadge.innerHTML='VISTA 3D EN VIVO<strong>Tiranosaurio Rex</strong>';container.appendChild(previewBadge);
 let dive=false;const diveBtn=document.createElement('button');diveBtn.className='dive-btn';diveBtn.textContent='Bucear';diveBtn.hidden=false;diveBtn.style.display='none';container.appendChild(diveBtn);diveBtn.addEventListener('click',()=>{if(running&&AQUATIC.includes(selectedSpecies)&&world.inWater(player))dive=!dive});
-let cameraMode=0;const cameraBtn=document.createElement('button');cameraBtn.textContent='Cámara';cameraBtn.style.cssText='position:absolute;right:8px;top:115px;z-index:7;border:1px solid #9ab8a2;border-radius:8px;background:#173926;color:white;padding:8px;display:none';container.appendChild(cameraBtn);cameraBtn.addEventListener('click',()=>{cameraMode=(cameraMode+1)%3;cameraBtn.textContent=['Cámara','Cenital','Cerca'][cameraMode]});
+let cameraMode=0;const cameraBtn=document.createElement('button');cameraBtn.textContent='Vista amplia';cameraBtn.style.cssText='position:absolute;right:8px;top:115px;z-index:7;border:1px solid #9ab8a2;border-radius:8px;background:#173926;color:white;padding:8px;display:none';container.appendChild(cameraBtn);cameraBtn.addEventListener('click',()=>{cameraMode=(cameraMode+1)%4;cameraBtn.textContent=['Vista amplia','Mapa aéreo','Cerca','Panorámica'][cameraMode]});
 world.bind({
   onResume(c){initAudio();selectedSpecies=c.species;speciesCards.forEach(card=>card.classList.toggle('selected',card.dataset.species===selectedSpecies));renderSkinPicker(selectedSpecies);startScreen.classList.add('hidden');initGame(c)},
   onSave(){world.notify(world.save(player,score)?'Partida guardada':'No se pudo guardar')},
