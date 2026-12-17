@@ -1,0 +1,2391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Rex Evolution — Prehistoric World V6</title>
+
+<!-- PWA: instalable desde el navegador (Agregar a pantalla de inicio) -->
+<!-- Preview web: no instala ni reemplaza la PWA estable. -->
+<meta name="theme-color" content="#1a3d24">
+<link rel="icon" href="../icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rex Evolution">
+
+<style>
+  /* ============================================================
+     ESTILOS GENERALES
+     ============================================================ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh; /* corrige el bug de 100vh en móviles: la barra de direcciones recorta la pantalla */
+    overflow: hidden;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    background: #0b1d13;
+  }
+
+  #game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    background: radial-gradient(ellipse at center, #2e5d3a 0%, #1a3d24 55%, #0d2414 100%);
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ------------------------------------------------------------
+     HUD (marcador superior)
+     ------------------------------------------------------------ */
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 22px;
+    pointer-events: none;
+    z-index: 5;
+    gap: 20px;
+  }
+
+  .hud-panel {
+    background: rgba(10, 20, 12, 0.65);
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 8px 16px;
+    color: #f0f0f0;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    backdrop-filter: blur(3px);
+  }
+
+  #lives-panel { display: flex; gap: 6px; align-items: center; font-size: 26px; }
+  .heart { transition: opacity .2s, filter .2s; }
+  .heart.lost { opacity: 0.25; filter: grayscale(1); }
+
+  #score-panel { font-size: 18px; font-weight: bold; text-align: center; min-width: 140px; }
+  #score-panel span { color: #ffd93d; }
+
+  #level-panel { min-width: 190px; }
+  #level-name { font-size: 15px; font-weight: bold; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  #level-name b { color: #7CFC7C; }
+
+  #xp-bar-bg {
+    width: 100%;
+    height: 12px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.25);
+  }
+  #xp-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #7CFC7C, #ffd93d);
+    transition: width .25s ease-out;
+  }
+
+  /* ------------------------------------------------------------
+     Pantallas superpuestas (inicio / game over)
+     ------------------------------------------------------------ */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 10, 6, 0.85);
+    display: flex;
+    flex-direction: column;
+    /* "flex-start" es el respaldo si el navegador no soporta "safe center": así el
+       contenido siempre empieza arriba y es alcanzable con scroll, en vez de quedar
+       centrado y con la parte de arriba (el título) fuera de alcance. */
+    justify-content: flex-start;
+    justify-content: safe center;
+    align-items: center;
+    text-align: center;
+    color: #fff;
+    z-index: 10;
+    gap: 16px;
+    padding: 20px;
+    /* Si el contenido no cabe en pantallas chicas, se puede hacer scroll en vez de cortarse */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .overlay.hidden { display: none; }
+
+  .overlay h1 {
+    font-size: clamp(28px, 5vw, 52px);
+    color: #7CFC7C;
+    text-shadow: 0 0 18px rgba(124,252,124,0.6);
+  }
+
+  .overlay h2 { font-size: clamp(22px, 4vw, 36px); color: #ff5555; }
+
+  .overlay p, .overlay ul { font-size: 16px; max-width: 560px; line-height: 1.6; color: #ddd; }
+  .overlay ul { text-align: left; list-style: none; }
+  .overlay li { margin-bottom: 6px; }
+  .overlay li b { color: #ffd93d; }
+
+  /* ------------------------------------------------------------
+     Selector de especie
+     ------------------------------------------------------------ */
+  #species-picker {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 620px;
+  }
+  .species-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 170px;
+    padding: 12px 10px;
+    background: rgba(255,255,255,0.06);
+    border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 12px;
+    color: #eee;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, transform .1s ease;
+  }
+  .species-card:hover { border-color: rgba(255,255,255,0.45); transform: translateY(-2px); }
+  .species-card.selected { border-color: #7CFC7C; background: rgba(124,252,124,0.12); }
+  .species-card b { font-size: 15px; }
+  .species-card span:not(.species-swatch) { font-size: 12px; color: #ccc; line-height: 1.3; }
+  .species-swatch {
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.4);
+    box-shadow: 0 0 10px rgba(0,0,0,0.4);
+  }
+
+  /* ------------------------------------------------------------
+     Selector de skins (colores desbloqueables) y tabla de puntuaciones
+     ------------------------------------------------------------ */
+  #skin-picker { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .skin-swatch {
+    position: relative;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.25);
+    cursor: pointer;
+    font-family: inherit;
+    padding: 0;
+  }
+  .skin-swatch.selected { border-color: #7CFC7C; box-shadow: 0 0 8px rgba(124,252,124,0.7); }
+  .skin-swatch.locked { cursor: not-allowed; opacity: 0.55; }
+  .skin-swatch.locked::after {
+    content: '🔒';
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  #leaderboard-panel {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 13px;
+    max-width: 340px;
+    width: 100%;
+  }
+  #leaderboard-list { list-style: none; text-align: left; margin-top: 4px; }
+  #leaderboard-list li { display: flex; justify-content: space-between; gap: 8px; color: #ddd; margin-bottom: 2px; }
+  #leaderboard-list li span:first-child { color: #ffd93d; font-weight: bold; }
+
+  #final-score { font-size: 22px; color: #ffd93d; font-weight: bold; }
+
+  .btn {
+    margin-top: 10px;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #0d2414;
+    background: linear-gradient(180deg, #9dff9d, #4caf50);
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #2e7d32, 0 6px 14px rgba(0,0,0,0.4);
+    transition: transform .08s ease;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #2e7d32; }
+
+  .btn-secondary {
+    background: linear-gradient(180deg, #6b7a82, #445056);
+    box-shadow: 0 4px 0 #2c353a, 0 6px 14px rgba(0,0,0,0.4);
+    color: #f0f0f0;
+  }
+  .btn-secondary:active { box-shadow: 0 1px 0 #2c353a; }
+
+  #damage-flash {
+    position: absolute;
+    inset: 0;
+    background: rgba(255,0,0,0.35);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 6;
+  }
+
+  /* ------------------------------------------------------------
+     Combo, récord y habilidad especial
+     ------------------------------------------------------------ */
+  #combo-panel {
+    position: absolute;
+    top: 78px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.8);
+    background: rgba(20, 10, 0, 0.7);
+    border: 2px solid #ffd93d;
+    border-radius: 10px;
+    padding: 4px 14px;
+    color: #ffd93d;
+    font-weight: bold;
+    font-size: 16px;
+    opacity: 0;
+    transition: opacity .15s ease, transform .15s ease;
+    pointer-events: none;
+    z-index: 5;
+    white-space: nowrap;
+  }
+  #combo-panel.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+  #high-score-line { font-size: 13px; color: #ffd93d; margin-top: -4px; }
+
+  #dash-panel {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    pointer-events: none;
+    background: rgba(10, 20, 12, 0.65);
+    border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 10px;
+    padding: 6px 14px;
+    color: #f0f0f0;
+    font-size: 13px;
+    font-weight: bold;
+    text-align: center;
+    min-width: 200px;
+  }
+  #dash-bar-bg {
+    width: 100%;
+    height: 8px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.25);
+    margin-top: 4px;
+  }
+  #dash-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #4dd6ff, #7CFC7C);
+  }
+  #dash-panel.ready #dash-label { color: #7CFC7C; }
+
+  #mute-btn {
+    position: absolute;
+    top: 14px;
+    right: 22px;
+    z-index: 7;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2);
+    background: rgba(10, 20, 12, 0.65);
+    color: #f0f0f0;
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ------------------------------------------------------------
+     Etiquetas de texto flotante proyectadas desde el mundo 3D
+     ------------------------------------------------------------ */
+  .world-label {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    color: #ffd93d;
+    font-weight: bold;
+    font-size: 20px;
+    text-shadow: 0 0 4px rgba(0,0,0,0.85), 0 0 10px rgba(0,0,0,0.5);
+    pointer-events: none;
+    z-index: 4;
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------
+     Controles táctiles (móvil)
+     ------------------------------------------------------------ */
+  #touch-controls { display: none; }
+  body.touch-device #touch-controls { display: block; }
+
+  #joystick-zone {
+    position: absolute;
+    left: 0; bottom: 0;
+    width: 50%; height: 45%;
+    z-index: 8;
+    touch-action: none;
+  }
+  #joystick-base {
+    /* Posición fija (centrado en su zona) en vez de aparecer donde se toca:
+       más simple y confiable, sin depender de cálculos de posición relativa. */
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 110px; height: 110px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.35);
+    transform: translate(-50%, -50%);
+    opacity: 0.35;
+    pointer-events: none;
+    transition: opacity .1s ease;
+  }
+  #joystick-base.active { opacity: 0.9; }
+  #joystick-thumb {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 46px; height: 46px;
+    margin-left: -23px; margin-top: -23px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.55);
+  }
+
+  #bite-button {
+    position: absolute;
+    right: 26px; bottom: 26px;
+    width: 84px; height: 84px;
+    border-radius: 50%;
+    background: rgba(255, 100, 60, 0.55);
+    border: 3px solid rgba(255,255,255,0.5);
+    font-size: 34px;
+    z-index: 8;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #bite-button:active { background: rgba(255, 160, 60, 0.75); }
+
+  /* ------------------------------------------------------------
+     Pantallas angostas (celular en vertical): HUD más compacto
+     ------------------------------------------------------------ */
+  @media (max-width: 520px) {
+    #hud { padding: 8px 8px; gap: 6px; }
+    .hud-panel { padding: 4px 8px; font-size: 12px; }
+    #lives-panel { font-size: 18px; gap: 3px; }
+    #level-panel { min-width: 110px; }
+    #score-panel { min-width: 78px; font-size: 13px; }
+    #high-score-line { font-size: 10px; }
+    #combo-panel { top: 60px; font-size: 12px; padding: 3px 10px; }
+    #dash-panel { min-width: 140px; font-size: 10px; padding: 4px 8px; bottom: 8px; }
+    #mute-btn { width: 32px; height: 32px; font-size: 14px; top: 8px; right: 8px; }
+    .overlay { gap: 8px; padding: 14px 14px 28px; }
+    .overlay h1 { font-size: 22px; }
+    .overlay p, .overlay ul { font-size: 13px; max-width: 100%; }
+    .overlay li { margin-bottom: 3px; }
+    .species-picker { gap: 8px; }
+    .species-card { width: 104px; padding: 6px 5px; gap: 2px; }
+    .species-swatch { width: 24px; height: 24px; }
+    .species-card b { font-size: 12px; }
+    .species-card span:not(.species-swatch) { font-size: 10px; }
+    .btn { padding: 10px 24px; font-size: 15px; }
+    .skin-swatch { width: 24px; height: 24px; }
+    #leaderboard-panel { font-size: 11px; padding: 6px 10px; }
+  }
+</style>
+<link rel="stylesheet" href="visual.css">
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Flash rojo al recibir daño -->
+  <div id="damage-flash"></div>
+
+  <!-- Botón de silencio -->
+  <button id="mute-btn" title="Silenciar/Activar sonido">🔊</button>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="lives-panel" class="hud-panel"></div>
+    <div id="level-panel" class="hud-panel">
+      <div id="level-name"><span>Nivel <b id="level-num">1</b> &mdash; <span id="level-title">Cría</span></span></div>
+      <div id="xp-bar-bg"><div id="xp-bar-fill"></div></div>
+    </div>
+    <div id="score-panel" class="hud-panel">
+      PUNTOS<br><span id="score-value">0</span>
+      <div id="high-score-line">Récord: <span id="high-score-value">0</span></div>
+    </div>
+  </div>
+
+  <!-- Combo -->
+  <div id="combo-panel"></div>
+
+  <!-- Habilidad especial: Mordisco Feroz -->
+  <div id="dash-panel">
+    <span id="dash-label">MORDISCO FEROZ &mdash; ESPACIO</span>
+    <div id="dash-bar-bg"><div id="dash-bar-fill"></div></div>
+  </div>
+
+  <!-- Controles táctiles (solo visibles en móvil) -->
+  <div id="touch-controls">
+    <div id="joystick-zone">
+      <div id="joystick-base"><div id="joystick-thumb"></div></div>
+    </div>
+    <button id="bite-button">🦷</button>
+  </div>
+
+  <!-- Pantalla de inicio -->
+  <div id="start-screen" class="overlay">
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V6 · ASCENSION</p>
+    <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
+
+    <div id="species-picker">
+      <button class="species-card selected" data-species="rex">
+        <span class="species-swatch" style="background:#ff5252"></span>
+        <b>Tiranosaurio Rex</b>
+        <span>Equilibrado: tamaño y mordida fuertes.</span>
+      </button>
+      <button class="species-card" data-species="raptor">
+        <span class="species-swatch" style="background:#e6c752"></span>
+        <b>Velocirraptor</b>
+        <span>Ágil y muy rápido, pero más pequeño.</span>
+      </button>
+      <button class="species-card" data-species="trike">
+        <span class="species-swatch" style="background:#42708f"></span>
+        <b>Triceratops</b>
+        <span>Grande y resistente, pero más lento.</span>
+      </button>
+      <button class="species-card" data-species="spino"><span class="species-swatch" style="background:#448a9c"></span><b>Spinosaurus</b><span>Cazador semiacuático</span></button>
+      <button class="species-card" data-species="anky"><span class="species-swatch" style="background:#8d7956"></span><b>Ankylosaurus</b><span>Herbívoro acorazado</span></button>
+      <button class="species-card" data-species="brachio"><span class="species-swatch" style="background:#679c57"></span><b>Brachiosaurus</b><span>Herbívoro gigante</span></button>
+      <button class="species-card" data-species="ptera"><span class="species-swatch" style="background:#c08fbc"></span><b>Pteranodon</b><span>Reptil volador</span></button>
+    </div>
+
+    <div id="skin-picker"></div><label style="font-size:12px;color:#ddd">Calidad gráfica <select id="graphics-quality" style="padding:5px;background:#1c3627;color:white;border:1px solid #64836a;border-radius:6px"><option value="auto">Automática</option><option value="low">Baja (móvil)</option><option value="high">Alta</option></select></label>
+
+    <ul>
+      <li><b>Mover:</b> WASD/Flechas (o el joystick táctil en móvil)</li>
+      <li><b>Comer:</b> choca con dinosaurios más pequeños o de tu mismo nivel</li>
+      <li><b>Peligro:</b> evita a los dinosaurios de nivel mayor, ¡te quitarán una vida! Cuidado con el <b>Rival Ápex</b>, un cazador único que te persigue.</li>
+      <li><b>Combo:</b> come rápido y seguido para multiplicar tus puntos</li>
+      <li><b>Mordisco Feroz:</b> pulsa ESPACIO (o el botón 🦷) para un ataque especial que te permite comer un nivel por encima del tuyo durante unos segundos</li>
+      <li><b>Arcade:</b> evoluciona hasta el Volador Ápex. <b>Supervivencia:</b> busca agua, alimento y fósiles; el Triceratops come plantas y usa su embestida para defenderse.</li>
+    </ul>
+
+    <details class="menu-help"><summary>Controles y objetivos</summary><p>WASD o flechas para moverse, espacio para habilidad. En móvil: joystick y botón de ataque. Busca agua, alimento y fósiles en supervivencia. Usa Cámara para cambiar perspectiva.</p></details>
+  <div id="leaderboard-panel">
+      <b>🏆 Mejores puntuaciones</b>
+      <ol id="leaderboard-list"></ol>
+    </div>
+    <p id="start-high-score">Récord actual: 0</p>
+    <button class="btn" id="start-btn">Comenzar a Cazar</button>
+  </div>
+
+  <!-- Pantalla de Game Over -->
+  <div id="game-over-screen" class="overlay hidden">
+    <h2>💀 GAME OVER</h2>
+    <p id="final-score">Puntuación final: 0</p>
+    <p id="final-level">Nivel alcanzado: 1</p>
+    <p id="final-high-score">Récord: 0</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+      <button class="btn" id="restart-btn">Reintentar</button>
+      <button class="btn btn-secondary" id="change-species-btn">Cambiar de especie</button>
+    </div>
+  </div>
+</div>
+
+<!-- Mapa de importación: los loaders de three.js (GLTFLoader, SkeletonUtils) usan
+     internamente "import ... from 'three'" (especificador simple), que el navegador
+     solo puede resolver si existe este mapa. Debe ir antes del <script type="module">. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+/* ================================================================
+   REX EVOLUTION 3D
+   Motor de render: three.js (WebGL), cargado por CDN — gratuito y de
+   código abierto. Todo el arte 3D es geometría primitiva de bajo poli
+   generada por código, no se usan modelos ni texturas de pago.
+   ================================================================ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { createWorld } from './js/world.js';
+import { createVisuals } from './js/visuals.js';
+import { makeTerrain,createSoundscape } from './js/terrain.js';
+import {enemyHP,attackDamage,incomingDamage,hitPlayer} from './js/progression.js';
+import { CATALOG, AQUATIC, FLYING } from './js/catalog.js';
+
+// ---------- Referencias a elementos del DOM ----------
+const canvas = document.getElementById('gameCanvas');
+const container = document.getElementById('game-container');
+
+const hudScore = document.getElementById('score-value');
+const hudLevelNum = document.getElementById('level-num');
+const hudLevelTitle = document.getElementById('level-title');
+const hudXpFill = document.getElementById('xp-bar-fill');
+const hudLivesPanel = document.getElementById('lives-panel');
+const damageFlash = document.getElementById('damage-flash');
+
+const startScreen = document.getElementById('start-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const finalScoreEl = document.getElementById('final-score');
+const finalLevelEl = document.getElementById('final-level');
+const finalHighScoreEl = document.getElementById('final-high-score');
+const startHighScoreEl = document.getElementById('start-high-score');
+const startBtn = document.getElementById('start-btn');
+const restartBtn = document.getElementById('restart-btn');
+const changeSpeciesBtn = document.getElementById('change-species-btn');
+const muteBtn = document.getElementById('mute-btn');
+const hudHighScore = document.getElementById('high-score-value');
+const comboPanel = document.getElementById('combo-panel');
+const dashPanel = document.getElementById('dash-panel');
+const dashBarFill = document.getElementById('dash-bar-fill');
+
+const picker=document.getElementById('species-picker');
+picker.innerHTML=Object.entries(CATALOG).map(([key,d])=>'<button class="species-card '+(key==='rex'?'selected':'')+'" data-species="'+key+'"><span class="species-swatch" style="background:'+d[4]+'"></span><b>'+d[0]+'</b><span>'+d[1]+' · '+d[2]+'</span></button>').join('');
+const speciesCards = picker.querySelectorAll('.species-card');
+const filterBox=document.createElement('div');filterBox.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
+filterBox.innerHTML='<label>Familia <select id="family-filter"><option value="">Todas</option><option>Carnívoro</option><option>Herbívoro</option><option>Volador</option><option>Acuático</option></select></label><label>Época <select id="era-filter"><option value="">Todas</option><option>Jurásico</option><option>Cretácico</option></select></label><span id="species-detail"></span>';
+picker.before(filterBox);
+function filterSpecies(){const f=filterBox.querySelector('#family-filter').value,e=filterBox.querySelector('#era-filter').value;speciesCards.forEach(c=>{const d=CATALOG[c.dataset.species];c.hidden=!!((f&&d[1]!==f)||(e&&d[2]!==e))});if(![...speciesCards].some(c=>!c.hidden&&c.classList.contains('selected')))[...speciesCards].find(c=>!c.hidden)?.click()}
+filterBox.querySelectorAll('select').forEach(el=>el.addEventListener('change',filterSpecies));
+const extraStyle=document.createElement('style');extraStyle.textContent='#species-picker{max-height:34vh;overflow:auto;overscroll-behavior:contain;padding:4px;width:min(95vw,700px)}.species-card[hidden]{display:none!important}#family-filter,#era-filter{background:#244535;color:white;border:1px solid #78967a;border-radius:6px;padding:5px}#species-detail{width:100%;font-size:12px;color:#cde6cf}.world-actions button{min-height:30px}';document.head.appendChild(extraStyle);
+const skinPickerEl = document.getElementById('skin-picker');
+const leaderboardListEl = document.getElementById('leaderboard-list');
+
+const joystickZone = document.getElementById('joystick-zone');
+const joystickBase = document.getElementById('joystick-base');
+const joystickThumb = document.getElementById('joystick-thumb');
+const biteButton = document.getElementById('bite-button');
+
+// ================================================================
+// UTILIDADES (sin dependencias del motor 3D)
+// ================================================================
+function rand(min, max) { return Math.random() * (max - min) + min; }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+function shortestAngleDelta(target, current) {
+  let d = (target - current) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+function disposeObject3D(root) {
+  root.traverse((child) => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((m) => m.dispose());
+    }
+  });
+}
+
+// Los modelos 3D reales comparten la geometría con la caché precargada (nunca se
+// debe liberar); solo se liberan los materiales, que sí se clonan por instancia.
+function disposePlayerMesh(mesh) {
+  if (!mesh) return;
+  if (mesh.isRealModel) {
+    mesh.mixer?.stopAllAction();
+    mesh.group.traverse((child) => {
+      if (child.isMesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => m.dispose());
+      }
+    });
+  } else {
+    disposeObject3D(mesh.group);
+  }
+  scene.remove(mesh.group);
+}
+
+// ================================================================
+// ESCENA 3D: cámara, render, luces y suelo
+// ================================================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a3d24);
+scene.fog = new THREE.Fog(0x1a3d24, 40, 95);
+
+const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.1, 500);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// El FOV de three.js es vertical por defecto: en pantallas angostas (celular en
+// vertical) eso deja un campo de visión horizontal muy estrecho y todo se ve
+// como con zoom. Aquí recalculamos el FOV vertical para mantener siempre un
+// campo de visión horizontal razonable, sin importar la proporción de pantalla.
+const TARGET_HFOV_DEG = 78;
+function resizeRenderer() {
+  const w = container.clientWidth, h = container.clientHeight;
+  const aspect = w / h;
+  const quality=document.getElementById('graphics-quality')?.value||'auto';
+  const low=quality==='low'||(quality==='auto'&&window.matchMedia('(pointer: coarse)').matches);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,low?1:1.65));
+  renderer.shadowMap.enabled=!low;
+  renderer.setSize(w, h);
+  camera.aspect = aspect;
+
+  const hfovRad = THREE.MathUtils.degToRad(TARGET_HFOV_DEG);
+  const vfovRad = 2 * Math.atan(Math.tan(hfovRad / 2) / aspect);
+  camera.fov = clamp(THREE.MathUtils.radToDeg(vfovRad), 45, 100);
+
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resizeRenderer);
+document.getElementById('graphics-quality').addEventListener('change',resizeRenderer);
+resizeRenderer();
+
+// Luces: hemisferio (rebote de cielo/suelo) + direccional tipo "sol" con sombra
+const hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0x2e5d3a, 0.95);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff2d0, 1.15);
+sunLight.position.set(35, 55, 20);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.left = -70;
+sunLight.shadow.camera.right = 70;
+sunLight.shadow.camera.top = 70;
+sunLight.shadow.camera.bottom = -70;
+sunLight.shadow.camera.far = 150;
+scene.add(sunLight);
+
+// ================================================================
+// ARENA: tamaño del mundo de juego, fijo, independiente de la ventana
+// ================================================================
+const ARENA_WIDTH = 150;
+const ARENA_DEPTH = 100;
+// Convierte coordenadas "lógicas" (0..ARENA_WIDTH, 0..ARENA_DEPTH) a mundo 3D centrado en el origen
+function worldX(logicalX) { return logicalX - ARENA_WIDTH / 2; }
+function worldZ(logicalY) { return logicalY - ARENA_DEPTH / 2; }
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(ARENA_WIDTH + 60, ARENA_DEPTH + 60, 1, 1),
+  new THREE.MeshStandardMaterial({ color: 0x2e5d3a, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const terrain=makeTerrain(ARENA_WIDTH,ARENA_DEPTH);
+const visual=createVisuals(THREE,{scene,renderer,ground,sun:sunLight,hemi:hemiLight,width:ARENA_WIDTH,height:ARENA_DEPTH,terrain});
+const soundscape=createSoundscape();
+const baseAt=(x,y)=>terrain.surface(worldX(x),worldZ(y));
+
+// ================================================================
+// BIOMAS: temas visuales que cambian el color del suelo, niebla y decoración.
+// Se elige uno al azar en cada partida nueva (ver initGame).
+// ================================================================
+const BIOMES = {
+  selva:     { name: 'Selva',     ground: 0x2e5d3a, fog: 0x1a3d24, rock: 0x6b6a5e, bush: 0x2c6e3c },
+  desierto:  { name: 'Desierto',  ground: 0xcaa869, fog: 0xd9b878, rock: 0x8a6a48, bush: 0x9c8a3d },
+  nevado:    { name: 'Nevado',    ground: 0xdfeaf0, fog: 0xb7c6cf, rock: 0x7c8a93, bush: 0xc3d9cc },
+  pantano:   { name: 'Pantano',   ground: 0x455c3a, fog: 0x4d6958, rock: 0x55564c, bush: 0x34623c },
+  montana:{name:'Montaña',ground:0x686f60,fog:0x9ca8a0,rock:0x747568,bush:0x526c49},
+  oceano:{name:'Océano',ground:0x246d83,fog:0x4c9eb5,rock:0x557b80,bush:0x267e75}
+};
+let currentBiome = 'selva';
+
+function applyBiome(biomeKey) {
+  const b = BIOMES[biomeKey];
+  currentBiome = biomeKey;
+  scene.background.set(b.fog);
+  scene.fog.color.set(b.fog);
+  ground.material.color.set(0xffffff);
+  rockMat.color.set(b.rock);
+  bushMat.color.set(b.bush);
+}
+
+// Decoración estática (rocas y arbustos de bajo poli), generada una sola vez.
+// Las rocas son obstáculos sólidos (se guardan en coordenadas lógicas para colisión);
+// los arbustos son solo decorativos y se puede pasar a través de ellos.
+// (Los materiales se guardan en variables de módulo para poder recolorearlos por bioma.)
+const obstacles = [];
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b6a5e, flatShading: true, roughness: 1 });
+const bushMat = new THREE.MeshStandardMaterial({ color: 0x2c6e3c, flatShading: true, roughness: 1 });
+(function buildStaticDecor() {
+  for (let i = 0; i < 22; i++) {
+    // Evitar el centro del área (punto de aparición del jugador)
+    let lx, ly;
+    do {
+      lx = rand(0, ARENA_WIDTH);
+      ly = rand(0, ARENA_DEPTH);
+    } while (Math.hypot(lx - ARENA_WIDTH / 2, ly - ARENA_DEPTH / 2) < 8);
+    const wx = worldX(lx), wz = worldZ(ly);
+
+    if (Math.random() < 0.5) {
+      const s = rand(0.7, 1.5);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+      rock.position.set(wx, terrain.heightAt(wx,wz)+s*.5,wz);
+      rock.rotation.set(rand(0, Math.PI), rand(0, Math.PI), rand(0, Math.PI));
+      rock.castShadow = true; rock.receiveShadow = true;
+      scene.add(rock);
+      obstacles.push({ x: lx, y: ly, radius: s * 0.85 });
+    } else {
+      const s = rand(0.7, 1.4);
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), bushMat);
+      bush.position.set(wx,terrain.heightAt(wx,wz)+s*.7,wz);
+      bush.castShadow = true; bush.receiveShadow = true;
+      scene.add(bush);
+    }
+  }
+})();
+
+// Nubes lejanas: parallax lento y constante, decorativo
+const cloudClusters = [];
+(function buildClouds() {
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+  for (let i = 0; i < 7; i++) {
+    const cluster = new THREE.Group();
+    for (let j = 0; j < 3; j++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(rand(2.5, 4.5), 6, 5), cloudMat);
+      puff.position.set(j * 3.2 - 4.8, rand(-0.5, 0.5), rand(-1, 1));
+      cluster.add(puff);
+    }
+    cluster.position.set(rand(-ARENA_WIDTH, ARENA_WIDTH), rand(18, 28), rand(-ARENA_DEPTH, ARENA_DEPTH));
+    cluster.userData.speed = rand(0.6, 1.6);
+    scene.add(cluster);
+    cloudClusters.push(cluster);
+  }
+})();
+
+// ================================================================
+// AUDIO (Web Audio API generado por código, sin archivos externos)
+// ================================================================
+let audioCtx = null;
+let masterGain = null;
+let musicNodes = [];
+let muted = false;
+
+function initAudio() {
+  if(audioCtx){audioCtx.resume().catch(()=>{});return;}
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = muted ? 0 : 0.5;
+  masterGain.connect(audioCtx.destination);soundscape.init(audioCtx,masterGain);
+  startAmbientMusic();
+}
+
+// Tono simple con envolvente de volumen (ataque instantáneo, caída exponencial)
+function playTone(freq, duration, type, volume, glideTo) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, audioCtx.currentTime + duration);
+  gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain).connect(masterGain);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function sfxBite()    { playTone(rand(170, 260), 0.12, 'square', 0.22); }
+function sfxDamage()  { playTone(140, 0.35, 'sawtooth', 0.3, 40); }
+function sfxCombo()   { playTone(660, 0.1, 'sine', 0.18); }
+function sfxPowerUp() { playTone(500, 0.15, 'triangle', 0.25, 1100); }
+function sfxDash()    { playTone(300, 0.25, 'sawtooth', 0.22, 900); }
+function sfxLevelUp() {
+  [0, 0.12, 0.24].forEach((t, i) => setTimeout(() => playTone(330 + i * 110, 0.2, 'triangle', 0.28), t * 1000));
+}
+
+// Fondo ambiental: acorde grave sostenido con oscilaciones muy suaves de volumen
+function startAmbientMusic() {
+  const baseFreqs = [82.4, 103.8, 123.5]; // acorde de tríada grave (E2-G#2-B2 aprox.)
+  musicNodes = baseFreqs.map((f) => {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = f;
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0.035;
+    osc.connect(gain).connect(masterGain);
+    osc.start();
+    return { osc, gain };
+  });
+}
+
+function toggleMute() {
+  muted = !muted;
+  if (audioCtx) masterGain.gain.value = muted ? 0 : 0.5;
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+}
+
+// ================================================================
+// RÉCORD, TABLA DE PUNTUACIONES Y PROGRESO ACUMULADO (guardado en el navegador)
+// ================================================================
+const HIGH_SCORE_KEY = 'rexPreviewV6HighScore';
+const LEADERBOARD_KEY = 'rexPreviewV6Leaderboard';
+const LIFETIME_SCORE_KEY = 'rexPreviewV6LifetimeScore';
+const LEADERBOARD_SIZE = 5;
+
+function getHighScore() { return parseInt(localStorage.getItem(HIGH_SCORE_KEY) || '0', 10); }
+function saveHighScoreIfBeaten(value) {
+  const current = getHighScore();
+  if (value > current) { localStorage.setItem(HIGH_SCORE_KEY, String(value)); return true; }
+  return false;
+}
+
+// Top 5 mejores partidas (no solo el récord absoluto)
+function getLeaderboard() {
+  try { return JSON.parse(localStorage.getItem(LEADERBOARD_KEY) || '[]'); }
+  catch { return []; }
+}
+function saveToLeaderboard(entry) {
+  const board = getLeaderboard();
+  board.push(entry);
+  board.sort((a, b) => b.score - a.score);
+  board.length = Math.min(board.length, LEADERBOARD_SIZE);
+  localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(board));
+  return board;
+}
+
+// Puntuación acumulada de todas las partidas (para desbloquear skins)
+function getLifetimeScore() { return parseInt(localStorage.getItem(LIFETIME_SCORE_KEY) || '0', 10); }
+function addLifetimeScore(amount) {
+  const total = getLifetimeScore() + amount;
+  localStorage.setItem(LIFETIME_SCORE_KEY, String(total));
+  return total;
+}
+
+// ================================================================
+// ESPECIES JUGABLES Y NIVELES DE EVOLUCIÓN (unidades de mundo 3D)
+// ================================================================
+// Cada especie tiene su propia progresión de 3 niveles (Cría → Juvenil → Alfa),
+// con estadísticas distintas (tamaño/velocidad). Al llegar al nivel máximo de
+// cualquier especie, con suficiente XP extra evoluciona a un 4º nivel compartido:
+// un ápex volador (ver FLYER_LEVEL más abajo).
+const SPECIES = {
+  rex: {
+    name: 'Tiranosaurio Rex',
+    blurb: 'Equilibrado: tamaño y mordida fuertes.',
+    variant: 'rex',
+    levels: [
+      null,
+      { title: 'Cría',      radius: 1.3, color: '#7CFC7C', dark: '#2f6b34', light: '#d4ffc0', maxSpeed: 13,  xpToNext: 60  },
+      { title: 'Juvenil',   radius: 2.0, color: '#ffb84d', dark: '#94551f', light: '#ffe6b8', maxSpeed: 11,  xpToNext: 160 },
+      { title: 'Alfa Rex',  radius: 2.9, color: '#ff5252', dark: '#801717', light: '#ffc2b8', maxSpeed: 9.5, xpToNext: 300 }
+    ]
+  },
+  raptor: {
+    name: 'Velocirraptor',
+    blurb: 'Ágil y muy rápido, pero más pequeño y frágil.',
+    variant: 'raptor',
+    levels: [
+      null,
+      { title: 'Cría',         radius: 1.0,  color: '#c9a63e', dark: '#7a5f1c', light: '#f0dca0', maxSpeed: 16,   xpToNext: 60  },
+      { title: 'Juvenil',      radius: 1.55, color: '#d9b84a', dark: '#8a6b1e', light: '#f5e3ab', maxSpeed: 14,   xpToNext: 160 },
+      { title: 'Alfa Raptor',  radius: 2.2,  color: '#e6c752', dark: '#8f6f1f', light: '#fce9b0', maxSpeed: 12.5, xpToNext: 300 }
+    ]
+  },
+  trike: {
+    name: 'Triceratops',
+    blurb: 'Grande y resistente, pero más lento.',
+    variant: 'trike',
+    levels: [
+      null,
+      { title: 'Cría',       radius: 1.5, color: '#7aa6c9', dark: '#3a5f7a', light: '#c9e2f0', maxSpeed: 10.5, xpToNext: 60  },
+      { title: 'Juvenil',    radius: 2.3, color: '#5f8fb0', dark: '#2c4a5e', light: '#b0d2e6', maxSpeed: 9,    xpToNext: 160 },
+      { title: 'Alfa Trike', radius: 3.3, color: '#42708f', dark: '#1c3542', light: '#9cc4dc', maxSpeed: 7.5,  xpToNext: 300 }
+    ]
+  }
+};
+
+// Nivel 4: evolución final compartida por cualquier especie — un ápex volador
+const FLYER_LEVEL = {
+  title: 'Volador Ápex', radius: 3.0, color: '#c9d6e0', dark: '#5c6b75', light: '#eef4f8',
+  maxSpeed: 15, xpToNext: Infinity, flying: true, flightHeight: 4.5
+};
+
+// Skins desbloqueables por especie: se desbloquean acumulando puntos a lo largo de
+// varias partidas (ver getLifetimeScore). "colors: null" significa que se usan los
+// colores originales de cada nivel (evolución de color); un skin con colores fijos
+// se aplica igual a los 3 niveles de esa especie.
+const SKINS = {
+  rex: [
+    { id: 'default', name: 'Original', unlockScore: 0, colors: null },
+    { id: 'sombrio', name: 'Sombrío', unlockScore: 250, colors: { color: '#4a4a52', dark: '#1c1c20', light: '#8a8a92' } },
+    { id: 'dorado', name: 'Dorado', unlockScore: 700, colors: { color: '#f0c94d', dark: '#a3801f', light: '#fff0b0' } }
+  ],
+  raptor: [
+    { id: 'default', name: 'Original', unlockScore: 0, colors: null },
+    { id: 'sombrio', name: 'Sombrío', unlockScore: 250, colors: { color: '#4a4a52', dark: '#1c1c20', light: '#8a8a92' } },
+    { id: 'esmeralda', name: 'Esmeralda', unlockScore: 700, colors: { color: '#3ddc84', dark: '#1a6b3f', light: '#b6ffd8' } }
+  ],
+  trike: [
+    { id: 'default', name: 'Original', unlockScore: 0, colors: null },
+    { id: 'sombrio', name: 'Sombrío', unlockScore: 250, colors: { color: '#4a4a52', dark: '#1c1c20', light: '#8a8a92' } },
+    { id: 'rojizo', name: 'Rojizo', unlockScore: 700, colors: { color: '#c96a5a', dark: '#6e2e22', light: '#f0b8a8' } }
+  ]
+};
+
+// Additional playable species use original procedural meshes.
+const NEW_SPECIES = {
+  spino:{name:'Spinosaurus',variant:'spino',color:'#448a9c',dark:'#234957',light:'#add6d5',radius:1.3,speed:12},
+  anky:{name:'Ankylosaurus',variant:'anky',color:'#8d7956',dark:'#51452e',light:'#d7c49e',radius:1.45,speed:9},
+  brachio:{name:'Brachiosaurus',variant:'brachio',color:'#679c57',dark:'#365c2c',light:'#b9d7a5',radius:1.6,speed:9.5},
+  ptera:{name:'Pteranodon',variant:'flyer',color:'#c08fbc',dark:'#674d77',light:'#e8d4ed',radius:1.05,speed:15}
+};
+for(const [key,d] of Object.entries(CATALOG)){if(!SPECIES[key]&&!NEW_SPECIES[key])NEW_SPECIES[key]={name:d[0],variant:d[3],color:d[4],dark:'#344d45',light:'#d0ddd0',radius:d[5],speed:d[6]};}
+for(const [key,d] of Object.entries(NEW_SPECIES)){
+  SPECIES[key]={name:d.name,variant:d.variant,levels:[null,...[0,1,2].map(i=>({title:['Cría','Juvenil','Adulto'][i],radius:d.radius*[1,1.45,2.1][i],maxSpeed:d.speed*[1,.91,.83][i],color:d.color,dark:d.dark,light:d.light,xpToNext:[60,160,300][i],...(FLYING.includes(key)?{flying:true,flightHeight:2.5+i*.6}:{})}))]};
+  SKINS[key]=[{id:'default',name:'Original',unlockScore:0,colors:null},{id:'sombrio',name:'Sombrío',unlockScore:250,colors:{color:'#4a4a52',dark:'#1c1c20',light:'#8a8a92'}}];
+}
+const SKIN_SELECTION_KEY = 'rexPreviewV6Skins';
+function getSelectedSkinId(speciesKey) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SKIN_SELECTION_KEY) || '{}');
+    return saved[speciesKey] || 'default';
+  } catch { return 'default'; }
+}
+function setSelectedSkinId(speciesKey, skinId) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(SKIN_SELECTION_KEY) || '{}'); } catch {}
+  saved[speciesKey] = skinId;
+  localStorage.setItem(SKIN_SELECTION_KEY, JSON.stringify(saved));
+}
+function getSkinConfig(speciesKey) {
+  const skinId = getSelectedSkinId(speciesKey);
+  return SKINS[speciesKey].find((s) => s.id === skinId) || SKINS[speciesKey][0];
+}
+
+// Dibuja los círculos de color de skins para la especie elegida (bloqueados si no
+// se ha acumulado suficiente puntuación entre partidas)
+function renderSkinPicker(speciesKey) {
+  const lifetime = getLifetimeScore();
+  const currentSkinId = getSelectedSkinId(speciesKey);
+  skinPickerEl.innerHTML = '';
+  SKINS[speciesKey].forEach((skin) => {
+    const unlocked = lifetime >= skin.unlockScore;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'skin-swatch' + (skin.id === currentSkinId ? ' selected' : '') + (unlocked ? '' : ' locked');
+    btn.style.background = skin.colors ? skin.colors.color : SPECIES[speciesKey].levels[1].color;
+    btn.title = unlocked ? skin.name : `${skin.name} — se desbloquea con ${skin.unlockScore} puntos acumulados`;
+    if (unlocked) {
+      btn.addEventListener('click', () => {
+        setSelectedSkinId(speciesKey, skin.id);
+        renderSkinPicker(speciesKey);previewDirty=true;
+      });
+    }
+    skinPickerEl.appendChild(btn);
+  });
+}
+
+function renderLeaderboard() {
+  const board = getLeaderboard();
+  leaderboardListEl.innerHTML = '';
+  if (board.length === 0) {
+    const li = document.createElement('li');
+    li.style.justifyContent = 'center';
+    li.style.color = '#888';
+    li.textContent = 'Aún no hay partidas registradas';
+    leaderboardListEl.appendChild(li);
+    return;
+  }
+  board.forEach((entry) => {
+    const li = document.createElement('li');
+    const left = document.createElement('span');
+    left.textContent = entry.score;
+    const right = document.createElement('span');
+    right.textContent = `${entry.speciesName} · Nv.${entry.level}`;
+    li.appendChild(left);
+    li.appendChild(right);
+    leaderboardListEl.appendChild(li);
+  });
+}
+
+function buildPlayerLevels(speciesKey, mode = 'arcade') {
+  const skin = getSkinConfig(speciesKey);
+  const levels = SPECIES[speciesKey].levels.map((lvl) => {
+    if (!lvl || !skin.colors) return lvl;
+    return { ...lvl, color: skin.colors.color, dark: skin.colors.dark, light: skin.colors.light };
+  });
+  if (mode === 'arcade') return [...levels, FLYER_LEVEL];
+  const adult = levels[3];
+  const title = {rex:'Rex dominante',raptor:'Raptor veterano',trike:'Triceratops colosal',spino:'Spinosaurus dominante',anky:'Ankylosaurus titán',brachio:'Brachiosaurus colosal',ptera:'Pteranodon ápex'}[speciesKey]||SPECIES[speciesKey].name+' dominante';
+  return [...levels, {...adult,title,radius:adult.radius*1.2,maxSpeed:adult.maxSpeed*1.05,xpToNext:Infinity}];
+}
+
+let selectedSpecies = 'rex';
+let PLAYER_LEVELS = buildPlayerLevels(selectedSpecies);
+const MAX_LEVEL = 4; // 3 niveles propios de la especie + 1 nivel volador compartido
+
+// Tipos de dinosaurios enemigos: nivel, tamaño, velocidad, color y puntos
+// 'variant' define la silueta/ornamentos que se construyen (ver buildDinoGroup)
+const ENEMY_TYPES = {
+  small:  { level: 1, radius: 0.9, speed: 9.5, color: '#4dd6c9', dark: '#1d6b62', light: '#d4fff8', variant: 'small',  xp: 12, points: 10 },
+  medium: { level: 2, radius: 1.6, speed: 6.5, color: '#b06cf0', dark: '#5a2680', light: '#ecd6ff', variant: 'medium', xp: 30, points: 25 },
+  giant:  { level: 3, radius: 2.6, speed: 4.0, color: '#7a3b2e', dark: '#2b120c', light: '#c99a7a', variant: 'giant',  xp: 55, points: 50 },
+  // Rival Ápex: mini-jefe único que persigue activamente al jugador en vez de vagar al azar
+  rival:  { level: 3, radius: 3.2, speed: 6.5, color: '#8a1414', dark: '#2b0505', light: '#c94d4d', variant: 'giant',  xp: 90, points: 150, isRival: true }
+};
+
+// Cada cuánto puede aparecer un nuevo Rival Ápex (solo hay uno a la vez) y cuánto
+// tiempo persigue al jugador antes de rendirse si no lo alcanza ni lo derrotan
+const RIVAL_SPAWN_INTERVAL = [45, 75];
+const RIVAL_LIFETIME = 40;
+
+// Comida especial (power-up): la puede comer cualquier nivel, sin riesgo
+const POWERUP = { radius: 0.8, xp: 40, points: 40, color: '#ffe14d', dark: '#c9930a', light: '#fff6c2' };
+
+// Habilidad especial del jugador: durante un tiempo puede comer un nivel por encima
+// del suyo y se mueve más rápido, a cambio de un cooldown largo.
+const DASH_DURATION = 1.3;
+const DASH_COOLDOWN = 9;
+
+// ================================================================
+// MODELOS 3D REALES (Quaternius, licencia CC0 — dominio público, poly.pizza)
+// Se usan solo para las 3 especies jugables; enemigos y la evolución voladora
+// siguen usando la geometría generada por código (ver más abajo). Si por algún
+// motivo no cargan (sin conexión, error de red), se cae de vuelta al modelo
+// generado por código automáticamente — el juego nunca se rompe por esto.
+// ================================================================
+const REAL_MODEL_CONFIG = {
+  rex:    { url: '../models/T-Rex.glb', facingOffset: Math.PI / 2 },
+  raptor: { url: '../models/Velociraptor.glb', facingOffset: Math.PI / 2 },
+  trike:  { url: '../models/Triceratops.glb', facingOffset: Math.PI / 2 }
+};
+const TARGET_MODEL_HEIGHT = 1.6; // altura "unitaria" antes de escalar por el radio de cada nivel
+
+const realModelCache = {}; // variant -> { scene, animations, normalizeScale, groundOffset }
+const gltfLoader = new GLTFLoader();
+let realModelsReady = false;
+
+function loadRealModel(variant) {
+  const cfg = REAL_MODEL_CONFIG[variant];
+  return new Promise((resolve, reject) => {
+    gltfLoader.load(cfg.url, (gltf) => {
+      // Importante: recién cargado, las matrices de la jerarquía (huesos incluidos)
+      // todavía no se han calculado (siguen en su valor inicial); sin esto, Box3
+      // da un tamaño completamente incorrecto.
+      gltf.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const normalizeScale = TARGET_MODEL_HEIGHT / Math.max(size.y, 0.001);
+      realModelCache[variant] = {
+        scene: gltf.scene,
+        animations: gltf.animations,
+        normalizeScale,
+        groundOffset: -box.min.y * normalizeScale
+      };
+      resolve();
+    }, undefined, reject);
+  });
+}
+
+function preloadRealModels() {
+  return Promise.all(Object.keys(REAL_MODEL_CONFIG).map(loadRealModel));
+}
+preloadRealModels()
+  .then(() => { realModelsReady = true; previewDirty=true; })
+  .catch((err) => { console.warn('No se pudieron cargar los modelos 3D reales, se usará el modelo generado por código.', err); });
+
+// Recolorea un material preservando su luminosidad original (para que la sombra/luz
+// del modelo no se pierda) pero adoptando el tono e intensidad del color de skin elegido.
+function tintMaterialToward(material, targetHex) {
+  if (!material || !material.color) return;
+  const targetHSL = {};
+  new THREE.Color(targetHex).getHSL(targetHSL);
+  const matHSL = {};
+  material.color.getHSL(matHSL);
+  material.color.setHSL(targetHSL.h, targetHSL.s, matHSL.l);
+}
+
+// Clona el modelo real cacheado, aplica animación de caminar y (si corresponde) el tinte de skin
+function buildRealPlayerModel(variant, radius, skinConfig) {
+  const cached = realModelCache[variant];
+  const group = new THREE.Group();
+  const modelRoot = cloneSkinned(cached.scene);
+  modelRoot.scale.setScalar(cached.normalizeScale);
+  modelRoot.position.y = cached.groundOffset;
+  modelRoot.rotation.y = REAL_MODEL_CONFIG[variant].facingOffset;
+
+  modelRoot.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      // Clonar el material por instancia: nunca mutar el material compartido de la
+      // caché (si no, el tinte de un skin se filtraría a todos los clones futuros).
+      child.material = Array.isArray(child.material) ? child.material.map((m) => m.clone()) : child.material.clone();
+      if (skinConfig && skinConfig.colors) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((mat) => tintMaterialToward(mat, skinConfig.colors.color));
+      }
+    }
+  });
+  group.add(modelRoot);
+  group.scale.setScalar(radius);
+
+  const mixer = new THREE.AnimationMixer(modelRoot);
+  const walkClip = cached.animations.find((c) => c.name.toLowerCase().includes('walk')) || cached.animations[0];
+  const idleClip=cached.animations.find(c=>/idle|stand/i.test(c.name));const runClip=cached.animations.find(c=>/run|sprint/i.test(c.name));
+  const idleAction=idleClip&&idleClip!==walkClip?mixer.clipAction(idleClip):null,runAction=runClip&&runClip!==walkClip?mixer.clipAction(runClip):null;
+  if(idleAction)idleAction.play().setEffectiveWeight(0);if(runAction)runAction.play().setEffectiveWeight(0);
+  let action = null;
+  if (walkClip) {
+    action = mixer.clipAction(walkClip);
+    action.play();
+  }
+
+  return { group, mixer, walkAction: action, idleAction,runAction,isRealModel: true };
+}
+
+// ================================================================
+// CONSTRUCCIÓN DE MODELOS 3D (bajo poli, generados por código)
+// ================================================================
+// Sombreado suave (no facetado) para que los dinosaurios se lean como criaturas
+// y no se confundan con las rocas del escenario, que sí usan flatShading.
+function makeStdMat(colorHex) {
+  return visual.enhance(new THREE.MeshStandardMaterial({ color: colorHex, flatShading: false, roughness: 0.8, metalness: 0.02 }));
+}
+
+// Cuenta cuántos "dientes" o adornos llevar según el nivel/tipo, con un mínimo legible
+function ornamentCount(detail, min, max) {
+  return Math.round(min + (max - min) * clamp((detail - 1) / 2, 0, 1));
+}
+
+// Construye un dinosaurio a escala unitaria (radio=1); luego se escala por group.scale
+function buildDinoGroup(palette, variant, detail) {
+  const group = new THREE.Group();
+  const matBody = makeStdMat(palette.color);
+  const matDark = makeStdMat(palette.dark);
+  const matLight = makeStdMat(palette.light || '#ffffff');
+  const matWhite = new THREE.MeshStandardMaterial({color:0xf3e3c9,roughness:.65});
+  const matEyeBlack = new THREE.MeshStandardMaterial({color:0x24180c,roughness:.28});
+
+  function addMesh(geo, mat, x, y, z) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;m.receiveShadow=true;
+    group.add(m);
+    return m;
+  }
+
+  const isQuad = ['trike','anky','brachio','stego','marine','plesio'].includes(variant);
+  const isFlyer = variant === 'flyer';
+
+  // --- Piernas: columnas de apoyo verticales bajo la cadera (no se inclinan con el torso) ---
+  const legTopY = variant === 'brachio' ? 2.0 : isQuad ? 1.1 : variant === 'raptor' ? 1.4 : 1.3;
+  const legTopR = isQuad ? 0.2 : 0.16;
+  const legBotR = isQuad ? 0.25 : 0.2;
+
+  function buildLeg(x,z){
+    const pivot=new THREE.Group();pivot.position.set(x,legTopY,z);group.add(pivot);
+    function limb(geo,mat,px,py,pz){const m=new THREE.Mesh(geo,mat);m.position.set(px,py,pz);m.castShadow=true;m.receiveShadow=true;pivot.add(m);return m}
+    const aquatic=['marine','plesio'].includes(variant);
+    if(aquatic){const fin=limb(new THREE.SphereGeometry(.42,10,7),matDark,0,-legTopY*.45,z>0?.35:-.35);fin.scale.set(.65,.23,2.1);return pivot;}
+    limb(new THREE.SphereGeometry(legTopR*1.5,10,8),matBody,0,-legTopY*.25,0).scale.set(1,legTopY*.43/(legTopR*1.5),.9);
+    limb(new THREE.CylinderGeometry(legTopR*.78,legBotR*.7,legTopY*.48,9),matDark,-.055,-legTopY*.7,0).rotation.z=-.12;
+    limb(new THREE.SphereGeometry(legBotR,10,6),matDark,.1,-legTopY*.93,0).scale.set(1.45,.48,1);
+    for(let k=-1;k<=1;k++){const toe=limb(new THREE.ConeGeometry(.055,.17,5),matLight,.28,-legTopY*.96,k*.1);toe.rotation.z=-Math.PI/2}
+    return pivot;
+  }
+
+  let legL, legR, legFL, legFR;
+  if (isQuad) {
+    // Cuadrúpedo: patas traseras más separadas y delanteras más juntas, postura estable
+    legL = buildLeg(-0.55, -0.5);
+    legR = buildLeg(-0.55, 0.5);
+    legFL = buildLeg(0.55, -0.42);
+    legFR = buildLeg(0.55, 0.42);
+  } else {
+    // Bípedo: ambas patas bajo la cadera, lado a lado (no repartidas de morro a cola)
+    legL = buildLeg(-0.1, -0.22);
+    legR = buildLeg(-0.1, 0.22);
+  }
+
+  // --- Torso: cuerpo, cola, brazos, cabeza y ornamentos, todo como una sola unidad inclinada ---
+  // Postura real de depredador/volador alerta (cadera abajo, cabeza en alto, cola hacia atrás
+  // y algo más baja) en vez de quedar parado en vertical como un ave doméstica.
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.y = legTopY;
+  torsoGroup.rotation.z = isQuad ? 0.03 : 0.17;
+  group.add(torsoGroup);
+
+  function addTorso(geo, mat, x, y, z) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;m.receiveShadow=true;
+    torsoGroup.add(m);
+    return m;
+  }
+
+  // --- Cuerpo + vientre más claro ---
+  const bodyRadius = isQuad ? 1.05 : variant === 'raptor' ? 0.8 : 0.9;
+  const bodyScaleXYZ = isQuad ? [1.05, 0.7, 1.3] : variant === 'raptor' ? [0.85, 0.62, 1.0] : isFlyer ? [0.9, 0.62, 1.05] : [1, 0.7, 1.1];
+  const bodyHalfHeight = bodyRadius * bodyScaleXYZ[1];
+  const bodyY = bodyHalfHeight - 0.1;
+  addTorso(new THREE.SphereGeometry(bodyRadius, 16, 12), matBody, -0.15, bodyY, 0).scale.set(bodyScaleXYZ[0], bodyScaleXYZ[1], bodyScaleXYZ[2]);
+  addTorso(new THREE.SphereGeometry(bodyRadius * 0.83, 16, 12), matLight, -0.2, bodyY - 0.28, 0)
+    .scale.set(bodyScaleXYZ[0] * 0.9, bodyScaleXYZ[1] * 0.7, bodyScaleXYZ[2] * 0.85);
+
+  // --- Cola (longitud según especie: corta y robusta en el triceratops, timón corto en el volador) ---
+  const tailLen = variant === 'giant' ? 2.1 : variant === 'small' ? 1.5
+    : variant === 'raptor' ? 2.1 : isQuad ? 1.0 : isFlyer ? 0.9 : 1.8;
+  const tail = addTorso(new THREE.ConeGeometry(isQuad ? 0.3 : 0.36, tailLen, 6), matBody, -1.15, bodyY - 0.1, 0);
+  tail.rotation.z = Math.PI / 2;
+  if (variant === 'giant') {
+    addTorso(new THREE.SphereGeometry(0.34, 6, 5), matDark, -1.15 - tailLen * 0.85, bodyY - 0.25, 0);
+  }
+
+  // --- Alas (solo el volador): pivote en la raíz para que el aleteo gire desde el hombro ---
+  let wingL = null, wingR = null;
+  if (isFlyer) {
+    const wingGeo=new THREE.BufferGeometry();
+    wingGeo.setAttribute('position',new THREE.Float32BufferAttribute([.4,0,0,.55,0,.9,-.4,-.12,2.4,-.75,-.08,1.2,-.65,0,.05],3));
+    wingGeo.setIndex([0,1,3,1,2,3,0,3,4]);wingGeo.computeVertexNormals();
+    const wingMat=matDark.clone();wingMat.side=THREE.DoubleSide;
+    wingR = addTorso(wingGeo, wingMat, -0.1, bodyY + 0.15, 0.15);
+    wingR.rotation.x = -0.15;
+    const wingGeoL = wingGeo.clone();
+    wingL = addTorso(wingGeoL, wingMat, -0.1, bodyY + 0.15, -0.15);
+    wingL.scale.z = -1;
+    wingL.rotation.x = 0.15;
+  }
+
+  // --- Brazos pequeños (cazadores bípedos: Rex y Velocirraptor) ---
+  if (variant === 'rex' || variant === 'raptor') {
+    [0.32, -0.32].forEach((zSide) => {
+      const arm = addTorso(new THREE.CylinderGeometry(0.07, 0.09, 0.5, 5), matDark, 0.4, bodyY - 0.2, zSide);
+      arm.rotation.z = 0.5;
+      arm.rotation.x = zSide > 0 ? -0.3 : 0.3;
+    });
+  }
+
+  // --- Ornamentos traseros según especie (sobre el lomo, claramente por encima del cuerpo) ---
+  const backY = bodyY + 0.55;
+  if (variant === 'stego') {for(let i=0;i<7;i++){const plate=addTorso(new THREE.ConeGeometry(.28,.8,4),matDark,.6-i*.24,backY+.25,0);plate.rotation.y=Math.PI/4}}
+  else if(variant==='dilo'){for(const z of [-.22,.22])addTorso(new THREE.ConeGeometry(.14,.65,5),matLight,1.25,backY+.25,z)}
+  else if(variant==='cerato'||variant==='pachy'||variant==='para'){addTorso(new THREE.ConeGeometry(.22,.8,6),matDark,1.35,backY+.35,0)}
+  else if (variant === 'spino') {
+    for(let i=0;i<9;i++){const h=.45+Math.sin(i*Math.PI/8)*.85;addTorso(new THREE.BoxGeometry(.18,h,.16),matDark,.65-i*.18,backY+h*.42,0)}
+  } else if (variant === 'anky') {
+    for(let i=0;i<5;i++)for(const z of [-.55,0,.55])addTorso(new THREE.DodecahedronGeometry(.25,0),matDark,.6-i*.3,backY-.16,z);
+    addTorso(new THREE.SphereGeometry(.46,8,6),matDark,-1.9,bodyY-.08,0);
+  } else if (variant === 'rex') {
+    const spikes = ornamentCount(detail, 3, 6);
+    for (let i = 0; i < spikes; i++) {
+      const sx = 0.45 - (i * 1.3) / spikes;
+      addTorso(new THREE.ConeGeometry(0.13, 0.4, 4), matDark, sx, backY, 0);
+    }
+  } else if (variant === 'giant') {
+    const plates = ornamentCount(detail, 4, 6);
+    for (let i = 0; i < plates; i++) {
+      const t = i / (plates - 1);
+      const px = 0.55 - t * 1.5;
+      const s = 0.28 + Math.sin(t * Math.PI) * 0.22;
+      const plate = addTorso(new THREE.ConeGeometry(s, s * 1.4, 4), matDark, px, backY + s * 0.3, 0);
+      plate.rotation.y = Math.PI / 4;
+    }
+  } else if (variant === 'medium' || variant === 'trike') {
+    // Gola/frill: mucho más grande y prominente en el triceratops, como en la realidad
+    const frillSegs = ornamentCount(detail, 3, 5) + (variant === 'trike' ? 2 : 0);
+    const frillScale = variant === 'trike' ? 1.7 : 1;
+    for (let i = 0; i < frillSegs; i++) {
+      const t = i / (frillSegs - 1) - 0.5; // -0.5..0.5
+      const petal = addTorso(
+        new THREE.BoxGeometry(0.55 * frillScale, 0.6 * frillScale, 0.06), matDark,
+        0.55, backY - 0.05, t * 0.95 * frillScale
+      );
+      petal.rotation.y = t * 1.1;
+      petal.rotation.x = -0.35;
+    }
+  } else if (variant === 'raptor') {
+    // Hilera de plumas/púas finas, más discretas que las espinas del Rex
+    const quills = ornamentCount(detail, 4, 7);
+    for (let i = 0; i < quills; i++) {
+      const sx = 0.4 - (i * 1.3) / quills;
+      addTorso(new THREE.ConeGeometry(0.06, 0.22, 4), matDark, sx, backY - 0.1, 0);
+    }
+  } else if (isFlyer) {
+    // Cresta ósea detrás de la cabeza, característica del Pteranodon
+    const crest = addTorso(new THREE.ConeGeometry(0.16, 1.0, 4), matDark, 1.3, bodyY + 0.85, 0);
+    crest.rotation.z = -1.85;
+  }
+
+  // --- Cuello (solo el volador): separa visualmente la cabeza del cuerpo, como un pterosaurio ---
+  if (variant==='plesio'){addTorso(new THREE.CylinderGeometry(.18,.32,1.8,8),matBody,.9,bodyY+.8,0).rotation.z=-.25;}
+  if (variant === 'brachio') {
+    addTorso(new THREE.CylinderGeometry(.24,.42,2.6,8),matBody,.9,bodyY+1.25,0).rotation.z=-.22;
+  } else if (isFlyer) {
+    const neck = addTorso(new THREE.CylinderGeometry(0.22, 0.32, 0.75, 6), matBody, 0.9, bodyY + 0.35, 0);
+    neck.rotation.z = -0.9;
+  }
+
+  // --- Cabeza: claramente por delante del cuerpo, no enterrada dentro de él ---
+  const headScale = variant === 'small' ? 0.85 : variant === 'giant' ? 0.95 : variant === 'raptor' ? 0.85 : isQuad ? 1.15 : 1.05;
+  const headX = isFlyer ? 1.75 : isQuad ? 1.25 : 1.35;
+  const headY = variant === 'plesio' ? bodyY+1.7 : variant === 'brachio' ? bodyY+2.5 : isFlyer ? bodyY + 0.75 : bodyY + 0.1;
+  if(['marine','plesio'].includes(variant)){for(const z of [-1,1]){const fin=addTorso(new THREE.SphereGeometry(.45,6,4),matDark,0,bodyY-.1,z);fin.scale.set(.8,.18,1.6)}}
+  const head = addTorso(new THREE.SphereGeometry(0.55, 16, 12), matBody, headX, headY, 0);
+  head.scale.set(headScale, headScale, headScale);
+  if (isFlyer) head.scale.x *= 0.75; // cabeza/pico más alargados hacia adelante
+  if (variant === 'spino') head.scale.x *= 1.55;
+  if (variant === 'raptor') head.scale.x *= 1.15; // hocico más afilado
+
+  // Cuerno nasal (medium, tipo ceratopsio) o par de cuernos + cuerno nasal (triceratops)
+  if (variant === 'medium') {
+    const horn = addTorso(new THREE.ConeGeometry(0.15, 0.5, 5), matLight, headX + 0.55 * headScale, headY, 0);
+    horn.rotation.z = -Math.PI / 2;
+  } else if (variant === 'trike') {
+    const noseHorn = addTorso(new THREE.ConeGeometry(0.13, 0.4, 5), matLight, headX + 0.5 * headScale, headY - 0.05, 0);
+    noseHorn.rotation.z = -Math.PI / 2;
+    [0.22, -0.22].forEach((zSide) => {
+      const browHorn = addTorso(new THREE.ConeGeometry(0.1, 0.65, 5), matLight, headX + 0.1, headY + 0.35, zSide);
+      browHorn.rotation.z = -1.05;
+      browHorn.rotation.y = zSide > 0 ? 0.3 : -0.3;
+    });
+  }
+
+  // Mandíbula/hocico (pico alargado y sin dientes en el volador)
+  const snoutLen=isFlyer?.66:variant==='spino'||variant==='marine'?.72:.44;
+  addTorso(new THREE.SphereGeometry(.45,12,8),matBody,headX+snoutLen*.6,headY-.035,0).scale.set(snoutLen/.45,.56,isFlyer?.28:.74);
+  const jaw=addTorso(new THREE.SphereGeometry(.36,12,8),matDark,headX+snoutLen*.72,headY-.25,0);jaw.scale.set(snoutLen/.36,.37,isFlyer?.35:.83);
+
+  // Dientes (depredadores bípedos y el gigante)
+  if (variant === 'rex' || variant === 'giant' || variant === 'raptor') {
+    const teeth = ornamentCount(detail, 2, 4);
+    for (let i = 0; i < teeth; i++) {
+      const tx = headX + 0.3 * headScale + i * 0.16;
+      const tooth = addTorso(new THREE.ConeGeometry(0.05, 0.16, 4), matWhite, tx, headY - 0.12, 0.1);
+      tooth.rotation.x = Math.PI;
+      const tooth2 = addTorso(new THREE.ConeGeometry(0.05, 0.16, 4), matWhite, tx, headY - 0.12, -0.1);
+      tooth2.rotation.x = Math.PI;
+    }
+  }
+
+  // Ojos (a ambos lados, esclera blanca + pupila)
+  [0.26, -0.26].forEach((zSide) => {
+    addTorso(new THREE.SphereGeometry(0.13, 8, 6), matWhite, headX + 0.2, headY + 0.15, zSide * headScale);
+    addTorso(new THREE.SphereGeometry(0.065, 6, 6), matEyeBlack, headX + 0.27, headY + 0.15, zSide * 0.85 * headScale);
+  });
+
+  // Fosas nasales
+  [0.12, -0.12].forEach((zSide) => {
+    addTorso(new THREE.SphereGeometry(0.045, 5, 4), matDark, headX + 0.5 * headScale, headY + 0.1, zSide * headScale);
+  });
+
+  // Manchas de piel (decorativas, posiciones fijas por especie)
+  const spotMat = matDark.clone();
+  spotMat.transparent = true;
+  spotMat.opacity = 0.35;
+  const spotCount = variant === 'small' ? 2 : 4;
+  for (let i = 0; i < spotCount; i++) {
+    const sx = Math.sin(i * 2.4) * 0.45;
+    const sz = Math.cos(i * 1.7) * 0.45;
+    addTorso(new THREE.SphereGeometry(0.14, 5, 4), spotMat, sx, bodyY + Math.sin(i) * 0.1, sz).scale.set(1, 0.4, 1);
+  }
+
+  return { group, legL, legR, legFL, legFR, wingL, wingR, tail, torsoGroup, head,jaw };
+}
+
+function buildPickupMesh() {
+  const group = new THREE.Group();
+  const gemMat = new THREE.MeshStandardMaterial({
+    color: POWERUP.color, flatShading: true, emissive: POWERUP.color, emissiveIntensity: 0.35
+  });
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), gemMat);
+  gem.castShadow = true;
+  group.add(gem);
+
+  const haloMat = new THREE.MeshBasicMaterial({ color: POWERUP.color, transparent: true, opacity: 0.25 });
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(1.9, 8, 6), haloMat);
+  group.add(halo);
+
+  return { group, gem, halo };
+}
+
+// ================================================================
+// ESTADO GLOBAL DEL JUEGO
+// ================================================================
+let player, enemies, particles, floatingTexts, pickups, shockwaves;
+let score, running, gameTime, spawnTimer, invulnTimer, pickupTimer;
+let highScore = 0;
+let comboCount = 0, comboTimer = 0;
+let dashTimer = 0, dashCooldownTimer = 0;
+let shakeTime = 0, shakeMag = 0;
+let wantDash = false; // se activa una vez por pulsación de ESPACIO/botón de mordisco
+let rivalActive = false, rivalSpawnTimer = 0;
+const MAX_ENEMIES = 20;
+const MAX_LIVES = 3;
+const COMBO_WINDOW = 2.2; // segundos para mantener viva una racha de combo
+
+const keys = {}; // registro de teclas presionadas
+
+// Pool fijo de esferas para la estela del jugador (se reutilizan cada frame)
+const TRAIL_LENGTH = 10;
+const trailPool = [];
+for (let i = 0; i < TRAIL_LENGTH; i++) {
+  const mat = new THREE.MeshBasicMaterial({ color: '#7CFC7C', transparent: true, opacity: 0 });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 5), mat);
+  mesh.visible = false;
+  scene.add(mesh);
+  trailPool.push(mesh);
+}
+
+function clearDynamicSceneObjects() {
+  if (player && player.mesh) disposePlayerMesh(player.mesh);
+  for (const e of (enemies || [])) { disposeObject3D(e.mesh.group); scene.remove(e.mesh.group); }
+  for (const p of (pickups || [])) { disposeObject3D(p.mesh.group); scene.remove(p.mesh.group); }
+  for (const p of (particles || [])) { disposeObject3D(p.mesh); scene.remove(p.mesh); }
+  for (const s of (shockwaves || [])) { disposeObject3D(s.mesh); scene.remove(s.mesh); }
+  for (const t of (floatingTexts || [])) { t.el.remove(); }
+}
+
+function rebuildPlayerMesh() {
+  if (player.mesh) disposePlayerMesh(player.mesh);
+  const levelDef = PLAYER_LEVELS[player.level];
+  // El nivel máximo (volador) usa una silueta compartida; los niveles 1-3 usan la especie elegida
+  const variant = levelDef.flying ? 'flyer' : SPECIES[selectedSpecies].variant;
+
+  if (realModelsReady && REAL_MODEL_CONFIG[variant]) {
+    player.mesh = buildRealPlayerModel(variant, levelDef.radius, getSkinConfig(selectedSpecies));
+  } else {
+    player.mesh = buildDinoGroup(levelDef, variant, player.level);
+    player.mesh.group.scale.setScalar(levelDef.radius);
+  }
+  const dashLight = new THREE.PointLight(0xff5252, 0, 8);
+  dashLight.position.set(0, 1.5, 0);
+  player.mesh.group.add(dashLight);
+  player.mesh.dashLight = dashLight;
+  scene.add(player.mesh.group);
+  trailPool.forEach((m) => m.material.color.set(levelDef.color));
+}
+
+function initGame(checkpoint = null) {
+  const mode = checkpoint?.mode || world.mode();
+  PLAYER_LEVELS = buildPlayerLevels(selectedSpecies, mode);
+  clearDynamicSceneObjects();
+  player = {
+    x: ARENA_WIDTH / 2,
+    y: ARENA_DEPTH / 2,
+    vx: 0, vy: 0,
+    level: 1,
+    xp: 0,
+    lives: MAX_LIVES,
+    angle: 0,
+    trail: [],
+    mesh: null
+  };
+  if (checkpoint) {
+    Object.assign(player, {x:checkpoint.x,y:checkpoint.y,level:checkpoint.level,xp:checkpoint.xp,lives:checkpoint.lives,hp:checkpoint.hp});
+  }
+  player.hp=player.hp??100;attackTimer=0;paused=false;pausePanel.hidden=true;
+  if(!checkpoint&&mode!=='arcade'&&AQUATIC.includes(selectedSpecies)){player.x=ARENA_WIDTH*5/6;player.y=ARENA_DEPTH*.75;}
+  rebuildPlayerMesh();
+  enemies = [];
+  particles = [];
+  floatingTexts = [];
+  pickups = [];
+  shockwaves = [];
+  wantDash=false;resetJoystick();for(const k of Object.keys(keys))keys[k]=false;
+  score = checkpoint?.score || 0;
+  gameTime = checkpoint?.age || 0;
+  spawnTimer = 0;
+  invulnTimer = 0;
+  pickupTimer = rand(6, 10);
+  comboCount = 0;
+  comboTimer = 0;
+  dashTimer = 0;
+  dashCooldownTimer = 0;
+  shakeTime = 0;
+  shakeMag = 0;
+  rivalActive = false;
+  rivalSpawnTimer = rand(20, 35); // el primer Rival Ápex aparece antes, para mostrar la mecánica
+  highScore = getHighScore();
+
+  dive=false;visual.reset();
+  const biomeKeys = ['selva','desierto','nevado'];
+  world.start(mode,selectedSpecies,checkpoint);
+  applyBiome(biomeKeys[Math.floor(rand(0, biomeKeys.length))]);
+  spawnFloatingText(player.x, player.y - 5, `🌎 Bioma: ${BIOMES[currentBiome].name}`);
+
+  running = true;
+  updateHUD();
+}
+
+// ================================================================
+// ENTRADA DE TECLADO
+// ================================================================
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if(running && [' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
+  if (k === ' ' && !keys[k]) wantDash = true; // solo se activa en el flanco de bajada de la tecla
+  keys[k] = true;
+});
+window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+function getInputVector() {
+  // El joystick táctil, si está activo, tiene prioridad sobre el teclado
+  if (touchVector.dx !== 0 || touchVector.dy !== 0) return { dx: touchVector.dx, dy: touchVector.dy };
+
+  let dx = 0, dy = 0;
+  if (keys['arrowup']    || keys['w']) dy -= 1;
+  if (keys['arrowdown']  || keys['s']) dy += 1;
+  if (keys['arrowleft']  || keys['a']) dx -= 1;
+  if (keys['arrowright'] || keys['d']) dx += 1;
+  // Normalizar para que la diagonal no sea más rápida
+  const len = Math.hypot(dx, dy);
+  if (len > 0) { dx /= len; dy /= len; }
+  return { dx, dy };
+}
+
+// ================================================================
+// CONTROLES TÁCTILES (joystick virtual + botón de mordisco especial)
+// ================================================================
+let touchVector = { dx: 0, dy: 0 };
+let joystickTouchId = null;
+
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+  document.body.classList.add('touch-device');
+}
+
+function updateJoystick(clientX, clientY) {
+  const baseRect = joystickBase.getBoundingClientRect();
+  const centerX = baseRect.left + baseRect.width / 2;
+  const centerY = baseRect.top + baseRect.height / 2;
+  let dx = clientX - centerX, dy = clientY - centerY;
+  const maxDist = baseRect.width / 2;
+  const d = Math.hypot(dx, dy);
+  if (d > maxDist) { dx = (dx / d) * maxDist; dy = (dy / d) * maxDist; }
+  joystickThumb.style.left = `${50 + (dx / maxDist) * 50}%`;
+  joystickThumb.style.top = `${50 + (dy / maxDist) * 50}%`;
+  touchVector.dx = dx / maxDist;
+  touchVector.dy = dy / maxDist;
+}
+
+function resetJoystick() {
+  joystickTouchId = null;
+  touchVector.dx = 0; touchVector.dy = 0;
+  joystickThumb.style.left = '50%';
+  joystickThumb.style.top = '50%';
+  joystickBase.classList.remove('active');
+}
+
+joystickZone.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  joystickTouchId = t.identifier;
+  joystickBase.classList.add('active');
+  updateJoystick(t.clientX, t.clientY);
+  e.preventDefault();
+}, { passive: false });
+
+joystickZone.addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joystickTouchId) updateJoystick(t.clientX, t.clientY);
+  }
+  e.preventDefault();
+}, { passive: false });
+
+function handleJoystickEnd(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joystickTouchId) resetJoystick();
+  }
+}
+joystickZone.addEventListener('touchend', handleJoystickEnd);
+joystickZone.addEventListener('touchcancel', handleJoystickEnd);
+
+biteButton.addEventListener('touchstart', (e) => { e.preventDefault(); wantDash = true; }, { passive: false });
+
+// ================================================================
+// GENERACIÓN DE ENEMIGOS
+// ================================================================
+function pickEnemyType() {
+  // La dificultad aumenta con el tiempo: más medianos/gigantes según avanza la partida
+  const difficulty = clamp(gameTime / 60, 0, 1); // 0 al inicio, 1 tras 60s
+  const weights = {
+    small:  0.6 - 0.25 * difficulty,
+    medium: 0.3 + 0.05 * difficulty,
+    giant:  0.1 + 0.20 * difficulty
+  };
+  const total = weights.small + weights.medium + weights.giant;
+  let r = Math.random() * total;
+  if (r < weights.small) return 'small';
+  r -= weights.small;
+  if (r < weights.medium) return 'medium';
+  return 'giant';
+}
+
+function spawnEnemy() {
+  const typeKey = pickEnemyType();
+  const def = ENEMY_TYPES[typeKey];
+
+  // Elegir un borde aleatorio del área de juego (0=norte,1=este,2=sur,3=oeste)
+  const edge = Math.floor(rand(0, 4));
+  let x, y;
+  const margin = def.radius + 2;
+  switch (edge) {
+    case 0: x = rand(0, ARENA_WIDTH); y = -margin; break;
+    case 1: x = ARENA_WIDTH + margin; y = rand(0, ARENA_DEPTH); break;
+    case 2: x = rand(0, ARENA_WIDTH); y = ARENA_DEPTH + margin; break;
+    default: x = -margin; y = rand(0, ARENA_DEPTH); break;
+  }
+
+  if(world.active()){const a=rand(0,Math.PI*2),r=rand(14,28);x=clamp(player.x+Math.cos(a)*r,2,ARENA_WIDTH-2);y=clamp(player.y+Math.sin(a)*r,2,ARENA_DEPTH-2);}
+  // Dirección aleatoria, con leve tendencia hacia el centro del área
+  // para asegurar que crucen la zona de juego en lugar de bordearla.
+  const toCenterAngle = Math.atan2((world.active()?player.y:ARENA_DEPTH/2)-y,(world.active()?player.x:ARENA_WIDTH/2)-x);
+  const angle = toCenterAngle + rand(-0.9, 0.9);
+
+  const candidates=typeKey==='small'?['raptor','dilo','pachy','iguano']:typeKey==='medium'?['trike','stego','anky','para']:['rex','spino','giga','allo'];
+  const species=world.active()?candidates[Math.floor(rand(0,candidates.length))]:null;
+  const model=species?SPECIES[species]:null;
+  const mesh=buildDinoGroup(model?model.levels[Math.min(3,def.level)]:def,model?.variant||def.variant,def.level);
+  mesh.group.scale.setScalar(def.radius);
+  scene.add(mesh.group);
+
+  enemies.push({
+    type: typeKey,species,hp:enemyHP(def.level),maxHP:enemyHP(def.level),
+    x, y,
+    vx: Math.cos(angle) * def.speed,
+    vy: Math.sin(angle) * def.speed,
+    radius: def.radius,
+    wobble: rand(0, Math.PI * 2), // fase para animación de patas
+    angle: angle,
+    mesh
+  });
+}
+
+// Rival Ápex: aparece desde un borde igual que un enemigo normal, pero persigue
+// activamente al jugador (su velocidad se recalcula cada frame en update()).
+function spawnRival() {
+  const def = ENEMY_TYPES.rival;
+  const edge = Math.floor(rand(0, 4));
+  let x, y;
+  const margin = def.radius + 2;
+  switch (edge) {
+    case 0: x = rand(0, ARENA_WIDTH); y = -margin; break;
+    case 1: x = ARENA_WIDTH + margin; y = rand(0, ARENA_DEPTH); break;
+    case 2: x = rand(0, ARENA_WIDTH); y = ARENA_DEPTH + margin; break;
+    default: x = -margin; y = rand(0, ARENA_DEPTH); break;
+  }
+
+  const mesh = buildDinoGroup(def, def.variant, def.level);
+  mesh.group.scale.setScalar(def.radius);
+  scene.add(mesh.group);
+
+  enemies.push({
+    type: 'rival',hp:enemyHP(def.level,true),maxHP:enemyHP(def.level,true),
+    x, y,
+    vx: 0, vy: 0,
+    radius: def.radius,
+    wobble: rand(0, Math.PI * 2),
+    angle: 0,
+    rivalLife: RIVAL_LIFETIME,
+    mesh
+  });
+  rivalActive = true;
+  sfxDamage();
+  spawnFloatingText(player.x, player.y - 3, '⚠️ ¡RIVAL ÁPEX TE ESTÁ CAZANDO!');
+}
+
+// Aparece en un punto aleatorio, lejos del borde, cada cierto tiempo
+function spawnPickup() {
+  const mesh = buildPickupMesh();
+  mesh.group.scale.setScalar(POWERUP.radius);
+  scene.add(mesh.group);
+  pickups.push({
+    x: rand(8, ARENA_WIDTH - 8),
+    y: rand(8, ARENA_DEPTH - 8),
+    radius: POWERUP.radius,
+    pulse: 0,
+    mesh
+  });
+}
+
+// ================================================================
+// EFECTOS: partículas, textos flotantes y ondas de choque
+// ================================================================
+function spawnEatEffect(x, y, color, label, big) {
+  const count = big ? 16 : 10;
+  for (let i = 0; i < count; i++) {
+    const a = rand(0, Math.PI * 2);
+    const speed = rand(1.5, big ? 6.5 : 4.5);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 5, 4),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })
+    );
+    const radius = rand(0.12, big ? 0.32 : 0.24);
+    mesh.scale.setScalar(radius);
+    scene.add(mesh);
+    particles.push({
+      x, y, height: 1.2 + rand(0, 0.6),
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      vHeight: rand(1.5, 3.5),
+      life: rand(0.4, 0.8),
+      maxLife: 0.8,
+      radius,
+      mesh
+    });
+  }
+  if (label) spawnFloatingText(x, y, label);
+
+  const maxRadius = big ? 3.6 : 2.2;
+  const ringMesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.75, 1, 24),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+  );
+  ringMesh.rotation.x = -Math.PI / 2;
+  ringMesh.position.set(worldX(x),baseAt(x,y)+.08,worldZ(y));
+  scene.add(ringMesh);
+  shockwaves.push({ x, y, radius: 0.3, maxRadius, life: 0.4, maxLife: 0.4, mesh: ringMesh });
+}
+
+function spawnFloatingText(x, y, text) {
+  const el = document.createElement('div');
+  el.className = 'world-label';
+  el.textContent = text;
+  container.appendChild(el);
+  floatingTexts.push({ x, y, height: 2.4, vHeight: 2.6, life: 1.3, el });
+}
+
+// ================================================================
+// LÓGICA DE ACTUALIZACIÓN (llamada cada frame)
+// ================================================================
+function update(dt) {
+  gameTime += dt;
+  spawnTimer -= dt;
+  pickupTimer -= dt;
+
+  // --- Ritmo de aparición de enemigos (se acelera con el tiempo) ---
+  const spawnInterval = clamp(1.1 - gameTime * 0.01, 0.35, 1.1)*(world.arena()?.6:1);
+  if (spawnTimer <= 0 && enemies.length < MAX_ENEMIES) {
+    spawnEnemy();
+    spawnTimer = spawnInterval;
+  }
+
+  // --- Aparición periódica de la comida especial (power-up) ---
+  if (pickupTimer <= 0 && pickups.length < 2) {
+    spawnPickup();
+    pickupTimer = rand(7, 12);
+  }
+
+  // --- Rival Ápex: solo uno a la vez, aparece cada cierto tiempo ---
+  if (!rivalActive) {
+    rivalSpawnTimer -= dt;
+    if (rivalSpawnTimer <= 0) spawnRival();
+  }
+
+  // --- Habilidad especial: Mordisco Feroz ---
+  if (dashCooldownTimer > 0) dashCooldownTimer -= dt;
+  if (dashTimer > 0) dashTimer -= dt;
+  if (wantDash && dashCooldownTimer <= 0 && !world.spectator()) {
+    dashTimer = world.active() && selectedSpecies==='raptor' ? 2.1 : DASH_DURATION;
+    dashCooldownTimer = world.active() && selectedSpecies==='anky' ? 7 : DASH_COOLDOWN;
+    if(world.active()&&['rex','giga','allo'].includes(selectedSpecies)){for(const e of enemies){if(e.ally||dist(e,player)>12)continue;const a=Math.atan2(e.y-player.y,e.x-player.x);e.vx=Math.cos(a)*10;e.vy=Math.sin(a)*10;}}
+    if(world.active()&&['anky','stego','trike','pachy'].includes(selectedSpecies))invulnTimer=Math.max(invulnTimer,1.5);
+    sfxDash();soundscape.roar(selectedSpecies);
+    shakeTime = 0.15; shakeMag = 0.15;
+  }
+  wantDash = false;
+  const dashActive = dashTimer > 0;attackTimer=Math.max(0,attackTimer-dt);
+  if (player.mesh.dashLight) {
+    player.mesh.dashLight.intensity = dashActive ? 1.8 + Math.sin(gameTime * 20) * 0.6 : 0;
+  }
+
+  // --- Combo: la racha se rompe si pasa demasiado tiempo sin comer ---
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) comboCount = 0;
+  }
+
+  // --- Movimiento del jugador ---
+  const levelDef = PLAYER_LEVELS[player.level];
+  const { dx, dy } = world.spectator()?{dx:0,dy:0}:getInputVector();
+  const ACCEL = world.active() ? levelDef.maxSpeed * 7 : 60;
+  const FRICTION = 6;
+
+  const boost = world.active() && dashActive ? (['raptor','carno','dilo','ichthyo','rhampho'].includes(selectedSpecies)?1.65:1.25) : 1;
+  player.vx += dx * ACCEL * dt * boost;
+  player.vy += dy * ACCEL * dt * boost;
+  // Fricción (frena progresivamente si no hay input)
+  player.vx -= player.vx * FRICTION * dt;
+  player.vy -= player.vy * FRICTION * dt;
+
+  const maxSpeed = levelDef.maxSpeed * (dashActive ? 1.5 : 1) * world.speedFactor() * (levelDef.flying||AQUATIC.includes(selectedSpecies)?1:terrain.grade(worldX(player.x),worldZ(player.y),player.vx,player.vy));
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > maxSpeed) {
+    player.vx = (player.vx / speed) * maxSpeed;
+    player.vy = (player.vy / speed) * maxSpeed;
+  }
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Mantener al jugador dentro del área de juego
+  player.x = clamp(player.x, levelDef.radius, ARENA_WIDTH - levelDef.radius);
+  player.y = clamp(player.y, levelDef.radius, ARENA_DEPTH - levelDef.radius);
+
+  // --- Colisión con rocas (obstáculos sólidos): empuja al jugador fuera de la roca ---
+  for (const o of obstacles) {
+    const odx = player.x - o.x, ody = player.y - o.y;
+    const od = Math.hypot(odx, ody);
+    const minDist = levelDef.radius + o.radius;
+    if (!levelDef.flying && od < minDist && od > 0.0001) {
+      const nx = odx / od, ny = ody / od;
+      player.x += nx * (minDist - od);
+      player.y += ny * (minDist - od);
+      // Anular la componente de velocidad que apunta hacia la roca (desliza en vez de rebotar)
+      const inward = Math.min(0, player.vx * nx + player.vy * ny);
+      player.vx -= nx * inward;
+      player.vy -= ny * inward;
+    }
+  }
+
+  if (speed > 0.5) {
+    const targetAngle = Math.atan2(-player.vy, player.vx);
+    player.angle += shortestAngleDelta(targetAngle, player.angle) * clamp(dt * 8, 0, 1);
+  }
+
+  // --- Rastro de movimiento (estela detrás del jugador, solo si se está moviendo) ---
+  if (speed > 0.6) {
+    player.trail.push({ x: player.x, y: player.y });
+    if (player.trail.length > TRAIL_LENGTH) player.trail.shift();
+  } else if (player.trail.length > 0) {
+    player.trail.shift(); // se desvanece progresivamente al detenerse
+  }
+
+  if (invulnTimer > 0) invulnTimer -= dt;
+
+  // --- Movimiento de enemigos + eliminación fuera del área ---
+  const margin = 14;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    const enemyDef = ENEMY_TYPES[e.type];
+
+    if (enemyDef.isRival) {
+      // El Rival Ápex persigue activamente al jugador en vez de vagar al azar
+      const seekAngle = Math.atan2(player.y - e.y, player.x - e.x);
+      e.vx = Math.cos(seekAngle) * enemyDef.speed;
+      e.vy = Math.sin(seekAngle) * enemyDef.speed;
+      e.rivalLife -= dt;
+      if (e.rivalLife <= 0) {
+        disposeObject3D(e.mesh.group);
+        scene.remove(e.mesh.group);
+        enemies.splice(i, 1);
+        rivalActive = false;
+        rivalSpawnTimer = rand(RIVAL_SPAWN_INTERVAL[0], RIVAL_SPAWN_INTERVAL[1]);
+        continue;
+      }
+    }
+
+    world.steer(e,enemies,player,enemyDef,ENEMY_TYPES,dt);
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    e.wobble += dt * 6;
+
+    if (!enemyDef.isRival && (e.x < -margin || e.x > ARENA_WIDTH + margin || e.y < -margin || e.y > ARENA_DEPTH + margin || (world.active()&&!e.ally&&dist(player,e)>54))) {
+      disposeObject3D(e.mesh.group);
+      scene.remove(e.mesh.group);
+      enemies.splice(i, 1);
+      continue;
+    }
+
+    // --- Colisión con el jugador ---
+    const d = dist(player, e);
+    if (e.ally || world.spectator()) continue;
+    if (d < levelDef.radius + e.radius+(world.active()&&dashActive?1.3:0)) {
+      if(world.active()){
+        const offensive=dashActive||(!world.herbivore()&&enemyDef.level<=player.level);
+        if(offensive&&attackTimer<=0){attackTimer=dashActive?.48:.85;const damage=attackDamage(player.level,world.skill('power'),dashActive);e.hp=Math.max(0,e.hp-damage);spawnFloatingText(e.x,e.y,'−'+damage);sfxBite();if(e.hp<=0){world.eaten();world.victory(!!enemyDef.isRival);registerEat(enemyDef.points,enemyDef.xp,e.x,e.y,enemyDef.color,!!enemyDef.isRival);if(enemyDef.isRival){rivalActive=false;rivalSpawnTimer=rand(RIVAL_SPAWN_INTERVAL[0],RIVAL_SPAWN_INTERVAL[1]);spawnFloatingText(e.x,e.y,'¡GUARDIÁN DERROTADO!')}disposeObject3D(e.mesh.group);scene.remove(e.mesh.group);enemies.splice(i,1);continue}}
+        if(!world.sandbox()&&invulnTimer<=0&&(enemyDef.isRival||enemyDef.level>player.level||offensive&&!dashActive)){takeDamage(e);if(!running)return}continue;
+      }
+      // El Mordisco Feroz permite comer un nivel por encima del propio
+      const canEat = enemyDef.level <= player.level + (dashActive ? 1 : 0) && (!world.herbivore() || dashActive);
+
+      if (canEat) {
+        world.eaten();
+        registerEat(enemyDef.points, enemyDef.xp, e.x, e.y, enemyDef.color, enemyDef.radius > 1.8);
+        if (enemyDef.isRival) {
+          spawnFloatingText(e.x, e.y - 2, '¡RIVAL DERROTADO!');
+          rivalActive = false;
+          rivalSpawnTimer = rand(RIVAL_SPAWN_INTERVAL[0], RIVAL_SPAWN_INTERVAL[1]);
+        }
+        disposeObject3D(e.mesh.group);
+        scene.remove(e.mesh.group);
+        enemies.splice(i, 1);
+      } else if (!world.sandbox() && invulnTimer <= 0 && (!world.herbivore() || enemyDef.level > player.level || enemyDef.isRival)) {
+        // El enemigo es más grande: el jugador recibe daño
+        takeDamage(e);
+        if (!running) return;
+      }
+    }
+  }
+
+  world.hunt(enemies,ENEMY_TYPES,dt,(e)=>{
+    const i=enemies.indexOf(e); if(i<0)return;
+    disposeObject3D(e.mesh.group);scene.remove(e.mesh.group);enemies.splice(i,1);
+  });
+
+  // --- Power-ups (comida especial): sin riesgo, cualquier nivel la puede comer ---
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const p = pickups[i];
+    p.pulse += dt * 4;
+    if (!world.spectator() && dist(player, p) < levelDef.radius + p.radius) {
+      registerEat(POWERUP.points, POWERUP.xp, p.x, p.y, POWERUP.color, true);
+      sfxPowerUp();
+      disposeObject3D(p.mesh.group);
+      scene.remove(p.mesh.group);
+      pickups.splice(i, 1);
+    }
+  }
+
+  // --- Partículas ---
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vHeight -= dt * 6; // gravedad simple para un arco natural
+    p.height += p.vHeight * dt;
+    p.vx *= 0.9; p.vy *= 0.9;
+    p.life -= dt;
+    if (p.life <= 0 || p.height < 0) {
+      disposeObject3D(p.mesh);
+      scene.remove(p.mesh);
+      particles.splice(i, 1);
+    }
+  }
+
+  // --- Ondas de choque al comer ---
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const s = shockwaves[i];
+    s.life -= dt;
+    s.radius += (s.maxRadius - s.radius) * dt * 8;
+    if (s.life <= 0) {
+      disposeObject3D(s.mesh);
+      scene.remove(s.mesh);
+      shockwaves.splice(i, 1);
+    }
+  }
+
+  // --- Textos flotantes (+XP) ---
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const t = floatingTexts[i];
+    t.vHeight -= dt * 1.5;
+    t.height += t.vHeight * dt;
+    t.life -= dt;
+    if (t.life <= 0) {
+      t.el.remove();
+      floatingTexts.splice(i, 1);
+    }
+  }
+
+  // --- Temblor de cámara (decae con el tiempo) ---
+  if (shakeTime > 0) shakeTime -= dt;
+
+  // --- Desvanecer el flash de daño ---
+  if (invulnTimer > 0) {
+    damageFlash.style.opacity = Math.min(1, invulnTimer * 1.5) * 0.35;
+  } else {
+    damageFlash.style.opacity = 0;
+  }
+
+  updateAbilityHUD(dashActive);
+  world.tick(dt,player,(points,xp)=>{score+=points;gainXP(xp)},()=>{if(running&&invulnTimer<=0)takeDamage({x:player.x-1,y:player.y})});
+  if(running&&world.shouldSave()) world.save(player,score);
+}
+
+// Centraliza lo que ocurre al comer algo: combo, puntos con multiplicador, XP, efectos y sonido
+function registerEat(basePoints, baseXp, x, y, color, big) {
+  comboCount = comboTimer > 0 ? comboCount + 1 : 1;
+  comboTimer = COMBO_WINDOW;
+  const multiplier = 1 + Math.min(comboCount - 1, 4) * 0.25; // hasta x2 con racha de 5+
+
+  const points = Math.round(basePoints * multiplier);
+  score += points;
+  gainXP(Math.round(baseXp * multiplier));
+  spawnEatEffect(x, y, color, `+${points}`, big);
+  sfxBite();
+  if (comboCount >= 2) sfxCombo();
+
+  shakeTime = Math.max(shakeTime, big ? 0.12 : 0.06);
+  shakeMag = big ? 0.22 : 0.1;
+
+  updateComboUI(multiplier);
+}
+
+// ================================================================
+// XP, SUBIDA DE NIVEL Y DAÑO
+// ================================================================
+function gainXP(amount) {
+  player.xp += amount;
+  while (player.level < MAX_LEVEL && player.xp >= PLAYER_LEVELS[player.level].xpToNext) {
+    const levelDef=PLAYER_LEVELS[player.level];
+    player.xp -= levelDef.xpToNext;
+    player.level++;world.levelUp();if(world.active())player.hp=Math.min(100,(player.hp??100)+25);evolutionFlash=1.2;
+    sfxLevelUp();
+    spawnFloatingText(player.x, player.y, `¡EVOLUCIÓN! Nivel ${player.level}`);
+    rebuildPlayerMesh();
+    spawnEatEffect(player.x, player.y, PLAYER_LEVELS[player.level].color, '');
+  }
+  updateHUD();
+}
+
+function takeDamage(enemy) {
+  if(world.active()){const def=ENEMY_TYPES[enemy.type];Object.assign(player,hitPlayer(player.hp??100,player.lives,incomingDamage(def?.level||2,world.skill('armor'),!!def?.isRival)));}else player.lives--;
+  invulnTimer = 1.5; // segundos de invulnerabilidad tras el golpe
+  comboCount = 0; comboTimer = 0; // recibir daño rompe la racha de combo
+  shakeTime = 0.35; shakeMag = 0.5;
+  sfxDamage();
+
+  // Empuje (knockback) alejando al jugador del enemigo agresor
+  const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+  player.vx += Math.cos(angle) * 14;
+  player.vy += Math.sin(angle) * 14;
+
+  updateHUD();
+
+  if (player.lives <= 0) {
+    if(world.inherit(player)){player.lives=MAX_LIVES;player.hp=100;player.level=1;player.xp=0;invulnTimer=4;rebuildPlayerMesh();updateHUD();world.save(player,score)}
+    else endGame();
+  }
+}
+
+// ================================================================
+// INTERFAZ (HUD)
+// ================================================================
+function updateHUD() {
+  hudScore.textContent = score;
+  hudHighScore.textContent = Math.max(highScore, score);
+
+  const levelDef = PLAYER_LEVELS[player.level];
+  hudLevelNum.textContent = player.level;
+  hudLevelTitle.textContent = levelDef.title;
+
+  const pct = levelDef.xpToNext === Infinity ? 100 : (player.xp / levelDef.xpToNext) * 100;
+  hudXpFill.style.width = `${clamp(pct, 0, 100)}%`;
+
+  hudLivesPanel.innerHTML = '';
+  for (let i = 0; i < MAX_LIVES; i++) {
+    const span = document.createElement('span');
+    span.textContent = '❤';
+    span.className = 'heart' + (i < player.lives ? '' : ' lost');
+    hudLivesPanel.appendChild(span);
+  }
+}
+
+let comboHideTimeout = null;
+function updateComboUI(multiplier) {
+  if (comboCount >= 2) {
+    comboPanel.textContent = `🔥 COMBO x${comboCount}  (+${Math.round((multiplier - 1) * 100)}%)`;
+    comboPanel.classList.add('show');
+    clearTimeout(comboHideTimeout);
+    comboHideTimeout = setTimeout(() => comboPanel.classList.remove('show'), COMBO_WINDOW * 1000);
+  }
+}
+
+function updateAbilityHUD(dashActive) {
+  const ability=world.active()?(CATALOG[selectedSpecies]?.[7]?.toUpperCase()||({rex:'RUGIDO FEROZ',raptor:'ATAQUE VELOZ',trike:'EMBESTIDA',spino:'MORDISCO',anky:'GOLPE DE COLA',brachio:'PISOTÓN',ptera:'ATAQUE EN PICADA'}[selectedSpecies]||'MORDISCO FEROZ')):'MORDISCO FEROZ';
+  if (dashActive) {
+    dashPanel.classList.remove('ready');
+    dashBarFill.style.width = '100%';
+    dashBarFill.style.background = 'linear-gradient(90deg, #ff9d4d, #ff5252)';
+    document.getElementById('dash-label').textContent = '¡'+ability+' ACTIVO!';
+  } else if (dashCooldownTimer > 0) {
+    dashPanel.classList.remove('ready');
+    const pct = 100 - (dashCooldownTimer / (world.active()&&selectedSpecies==='anky'?7:DASH_COOLDOWN)) * 100;
+    dashBarFill.style.width = `${clamp(pct, 0, 100)}%`;
+    dashBarFill.style.background = 'linear-gradient(90deg, #4dd6ff, #7CFC7C)';
+    document.getElementById('dash-label').textContent = ability+' — recargando';
+  } else {
+    dashPanel.classList.add('ready');
+    dashBarFill.style.width = '100%';
+    dashBarFill.style.background = 'linear-gradient(90deg, #4dd6ff, #7CFC7C)';
+    document.getElementById('dash-label').textContent = ability+' — ESPACIO';
+  }
+}
+
+// ================================================================
+// SINCRONIZACIÓN DE LA ESCENA 3D (posiciones, animación, cámara)
+// ================================================================
+const projectionVector = new THREE.Vector3();
+function worldToScreen(x, y, z) {
+  projectionVector.set(x, y, z).project(camera);
+  const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+  return {
+    x: (projectionVector.x * 0.5 + 0.5) * w,
+    y: (-projectionVector.y * 0.5 + 0.5) * h,
+    behind: projectionVector.z > 1
+  };
+}
+
+function animateDino(entityMesh, wobble, radius, baseHeight) {
+  entityMesh.legL.rotation.z = Math.sin(wobble) * 0.36;
+  entityMesh.legR.rotation.z = Math.sin(wobble + Math.PI) * 0.36;
+  // Cuadrúpedos (triceratops): las patas delanteras se mueven en diagonal con las traseras opuestas
+  if (entityMesh.legFL) entityMesh.legFL.rotation.z = Math.sin(wobble + Math.PI) * 0.3;
+  if (entityMesh.legFR) entityMesh.legFR.rotation.z = Math.sin(wobble) * 0.3;
+  // Aleteo de alas (volador): oscilación más rápida que el ciclo de andar
+  if (entityMesh.wingL) {
+    const flap = Math.sin(wobble * 3) * 0.55;
+    entityMesh.wingL.rotation.x = 0.15 + flap;
+    entityMesh.wingR.rotation.x = -0.15 - flap;
+  }
+  if(entityMesh.tail)entityMesh.tail.rotation.x=Math.sin(wobble*.55)*.12;
+  if(entityMesh.head)entityMesh.head.rotation.z=Math.sin(wobble*.5)*.045;
+  if(entityMesh.jaw)entityMesh.jaw.rotation.z=-Math.max(0,Math.sin(wobble*.24))*.08;
+  entityMesh.group.position.y = (baseHeight || 0) + Math.sin(wobble) * radius * 0.05;
+}
+
+function syncScene(dt) {
+  const levelDef = PLAYER_LEVELS[player.level];
+
+  // --- Jugador ---
+  player.mesh.group.position.x = worldX(player.x);
+  player.mesh.group.position.z = worldZ(player.y);
+  player.mesh.group.rotation.y = player.angle;
+  const playerSpeed = Math.hypot(player.vx, player.vy);
+  const diving=AQUATIC.includes(selectedSpecies)&&world.inWater(player)&&world.active();
+  if(!diving)dive=false;
+  const floor=terrain.heightAt(worldX(player.x),worldZ(player.y));
+  const playerBaseHeight = diving?Math.max(floor+.18,dive?-2.9:-.65):baseAt(player.x,player.y)+(levelDef.flying?levelDef.flightHeight:0);
+  if (player.mesh.isRealModel) {
+    // Los modelos reales traen su propia animación de caminata (mixer de three.js)
+    // en vez del balanceo de patas hecho a mano; solo ajustamos velocidad y altura.
+    if (player.mesh.walkAction){const m=player.mesh, idle=playerSpeed<.6&&m.idleAction, run=playerSpeed>8&&m.runAction;m.walkAction.setEffectiveWeight(idle||run?0:1);m.walkAction.timeScale=clamp(playerSpeed/3,.05,2.2);if(m.idleAction)m.idleAction.setEffectiveWeight(idle?1:0);if(m.runAction)m.runAction.setEffectiveWeight(run?1:0)}
+    player.mesh.mixer.update(dt);
+    player.mesh.group.position.y = playerBaseHeight;
+  } else {
+    animateDino(player.mesh, gameTime * 6 * clamp(playerSpeed / 3, 0.3, 1.6), levelDef.radius, playerBaseHeight);
+  }
+  const blinking = invulnTimer > 0 && Math.floor(invulnTimer * 10) % 2 === 0;
+  player.mesh.group.visible = !blinking&&!world.spectator();
+
+  // --- Enemigos ---
+  for (const e of enemies) {
+    e.mesh.group.position.x = worldX(e.x);
+    e.mesh.group.position.z = worldZ(e.y);
+    const targetAngle = Math.atan2(-e.vy, e.vx);
+    e.angle += shortestAngleDelta(targetAngle, e.angle) * clamp(dt * 6, 0, 1);
+    e.mesh.group.rotation.y = e.angle;
+    animateDino(e.mesh, e.wobble, e.radius,baseAt(e.x,e.y));
+  }
+
+  // --- Power-ups (gemas pulsantes y rotando) ---
+  for (const p of pickups) {
+    p.mesh.group.position.set(worldX(p.x),baseAt(p.x,p.y)+1.4+Math.sin(p.pulse)*.15,worldZ(p.y));
+    p.mesh.gem.rotation.y += dt * 2;
+    p.mesh.gem.rotation.x += dt * 1.3;
+    const haloScale = 1 + Math.sin(p.pulse) * 0.15;
+    p.mesh.halo.scale.setScalar(haloScale);
+  }
+
+  // --- Partículas ---
+  for (const p of particles) {
+    p.mesh.position.set(worldX(p.x),baseAt(p.x,p.y)+p.height,worldZ(p.y));
+    p.mesh.material.opacity = clamp(p.life / p.maxLife, 0, 1);
+  }
+
+  // --- Ondas de choque ---
+  for (const s of shockwaves) {
+    s.mesh.scale.setScalar(s.radius);
+    s.mesh.material.opacity = clamp(s.life / s.maxLife, 0, 1) * 0.6;
+  }
+
+  // --- Textos flotantes (proyectados de mundo 3D a pantalla) ---
+  for (const t of floatingTexts) {
+    const screen = worldToScreen(worldX(t.x),baseAt(t.x,t.y)+t.height,worldZ(t.y));
+    t.el.style.left = `${screen.x}px`;
+    t.el.style.top = `${screen.y}px`;
+    t.el.style.opacity = screen.behind ? 0 : clamp(t.life, 0, 1);
+  }
+
+  // --- Estela del jugador (pool fijo de esferas) ---
+  for (let i = 0; i < TRAIL_LENGTH; i++) {
+    const mesh = trailPool[i];
+    const point = player.trail[i];
+    if (!point) { mesh.visible = false; continue; }
+    const frac = i / TRAIL_LENGTH;
+    mesh.visible = true;
+    mesh.position.set(worldX(point.x), 0.3, worldZ(point.y));
+    mesh.scale.setScalar(levelDef.radius * (0.4 + 0.5 * frac));
+    mesh.material.opacity = frac * 0.25;
+  }
+
+  // --- Nubes (parallax lento) ---
+  for (const cluster of cloudClusters) {
+    cluster.position.x += cluster.userData.speed * dt;
+    if (cluster.position.x > ARENA_WIDTH * 1.3) cluster.position.x = -ARENA_WIDTH * 1.3;
+  }
+
+  // --- Cámara en tercera persona, sigue al jugador con temblor de pantalla ---
+  // Ángulo más bajo/lateral (en vez de cenital) para que se vean bien las patas,
+  // la cabeza y la cola en lugar de solo el lomo del dinosaurio.
+  const camHeight = (cameraMode===1?32:cameraMode===2?3.7:6.5) + player.level * 1.1 + (levelDef.flying ? levelDef.flightHeight : 0);
+  const camDist = (cameraMode===1?5:cameraMode===2?7:13) + player.level * 1.6 + Math.min(3,playerSpeed*.22);
+  const observed=world.spectator()&&enemies.length?enemies[Math.floor(gameTime/12)%enemies.length].mesh.group:player.mesh.group;
+  const targetCamX = observed.position.x;
+  const targetCamZ = observed.position.z + camDist;
+  camera.position.x += (targetCamX - camera.position.x) * clamp(dt * 4, 0, 1);
+  camera.position.z += (targetCamZ - camera.position.z) * clamp(dt * 4, 0, 1);
+  const camY=dive?-.65:Math.max(terrain.surface(targetCamX,targetCamZ)+2.5,observed.position.y+camHeight);
+  camera.position.y += (camY - camera.position.y) * clamp(dt * 4, 0, 1);
+  if (shakeTime > 0) {
+    camera.position.x += rand(-shakeMag, shakeMag);
+    camera.position.y += rand(-shakeMag, shakeMag);
+  }
+  camera.lookAt(observed.position.x, observed.position.y+(dive?.25:1.5),observed.position.z);
+  renderCombatHUD();
+  visual.tick(dt,{camera,player:player.mesh.group,speed:playerSpeed,age:gameTime,weather:world.weather(),running:true,aquatic:!!levelDef.flying||AQUATIC.includes(selectedSpecies),arcade:!world.active(),spectator:world.spectator(),underwater:dive&&camera.position.y<0});
+  soundscape.tick(dt,{running:true,speed:world.spectator()?0:playerSpeed,weather:world.weather(),wet:terrain.ocean(worldX(player.x),worldZ(player.y)),airborne:!!levelDef.flying});
+}
+
+// ================================================================
+// BUCLE PRINCIPAL DEL JUEGO
+// ================================================================
+let lastTime = 0;
+function gameLoop(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05); // dt en segundos, limitado
+  lastTime = timestamp;
+
+  if (running && !document.hidden && !paused && !world.journalOpen()) {
+    update(dt);
+    if(running)syncScene(dt);
+  }
+  pauseButton.hidden=!running;combatPanel.hidden=!running||!world.active()||world.spectator();evolutionFlash=Math.max(0,evolutionFlash-dt);evolutionBanner.style.opacity=String(Math.min(1,evolutionFlash*2));
+  if(paused||world.journalOpen()||!running){for(const label of enemyLabels)label.hidden=true;soundscape.tick(dt,{running:false,speed:0,weather:'',wet:false,airborne:false});}
+  cameraBtn.style.display=running?'block':'none';diveBtn.style.display=running&&world.active()&&AQUATIC.includes(selectedSpecies)&&world.inWater(player)?'block':'none';diveBtn.textContent=dive?'Subir':'Bucear';
+  if(!running)soundscape.tick(dt,{running:false,speed:0,weather:'',wet:false,airborne:false});
+  const menuOpen=!startScreen.classList.contains('hidden');previewBadge.style.display=menuOpen?'block':'none';
+  if(menuOpen){if(previewDirty){previewDirty=false;clearDynamicSceneObjects();enemies=[];particles=[];floatingTexts=[];pickups=[];shockwaves=[];PLAYER_LEVELS=buildPlayerLevels(selectedSpecies,'survival');player={x:ARENA_WIDTH/2,y:ARENA_DEPTH/2,vx:0,vy:0,level:3,xp:0,lives:3,angle:0,trail:[],mesh:null};rebuildPlayerMesh();}
+    const g=player.mesh.group;g.visible=true;g.position.set(0,terrain.surface(0,0),0);g.rotation.y+=dt*.27;if(player.mesh.isRealModel){player.mesh.mixer.update(dt*.5)}else animateDino(player.mesh,timestamp*.0015,PLAYER_LEVELS[player.level].radius,terrain.surface(0,0));camera.position.set(10,8.8,15);camera.lookAt(innerWidth>700?-4.6:0,terrain.surface(0,0)+2.2,0);visual.tick(dt,{camera,player:g,age:0,running:false,arcade:true});}
+  renderer.render(scene, camera);
+  requestAnimationFrame(gameLoop);
+}
+
+// ================================================================
+// GAME OVER / REINICIO
+// ================================================================
+function endGame() {
+  running = false;
+  if (world.active()) {
+    const elapsed = world.elapsed();
+    world.finish(score);
+    finalScoreEl.textContent = 'Puntuación final: '+score;
+    finalLevelEl.textContent = 'Nivel alcanzado: '+player.level+' ('+PLAYER_LEVELS[player.level].title+')';
+    finalHighScoreEl.textContent = 'Tiempo de supervivencia: '+Math.floor(elapsed)+' s';
+    gameOverScreen.classList.remove('hidden');
+    return;
+  }
+  const isNewRecord = saveHighScoreIfBeaten(score);
+  highScore = getHighScore();
+  saveToLeaderboard({ score, speciesName: SPECIES[selectedSpecies].name, level: player.level });
+  const newLifetime = addLifetimeScore(score);
+  finalScoreEl.textContent = `Puntuación final: ${score}`;
+  finalLevelEl.textContent = `Nivel alcanzado: ${player.level} (${PLAYER_LEVELS[player.level].title})`;
+  finalHighScoreEl.textContent = isNewRecord ? `🏆 ¡Nuevo récord! ${highScore}` : `Récord: ${highScore}`;
+  renderLeaderboard();
+  renderSkinPicker(selectedSpecies);
+  startHighScoreEl.textContent = `Récord actual: ${highScore} · Puntos acumulados: ${newLifetime}`;
+  gameOverScreen.classList.remove('hidden');
+}
+
+function restartGame() {
+  gameOverScreen.classList.add('hidden');
+  initGame();
+}
+
+// ================================================================
+// EVENTOS DE BOTONES Y ARRANQUE
+// ================================================================
+speciesCards.forEach((card) => {
+  card.addEventListener('click', () => {
+    selectedSpecies = card.dataset.species;
+    speciesCards.forEach((c) => c.classList.toggle('selected', c === card));
+    renderSkinPicker(selectedSpecies);
+    const d=CATALOG[selectedSpecies];document.getElementById('species-detail').textContent=d[0]+' · Velocidad '+d[6]+' · '+d[7];previewBadge.querySelector('strong').textContent=d[0];previewDirty=true;
+  });
+});
+
+startBtn.addEventListener('click', () => {
+  initAudio(); // el primer gesto del usuario habilita el audio del navegador
+  startScreen.classList.add('hidden');
+  initGame();
+});
+restartBtn.addEventListener('click', restartGame);
+changeSpeciesBtn.addEventListener('click', () => {
+  gameOverScreen.classList.add('hidden');
+  world.leave();previewDirty=true;
+  startScreen.classList.remove('hidden');
+});
+muteBtn.addEventListener('click', toggleMute);
+
+const world = createWorld({THREE,scene,container,width:ARENA_WIDTH,height:ARENA_DEPTH,worldX,worldZ,hemiLight,sunLight,applyBiome,biomes:BIOMES,obstacles,heightAt:baseAt});
+let attackTimer=0,paused=false,evolutionFlash=0;const combatPanel=document.createElement('div');combatPanel.className='combat-panel';combatPanel.hidden=true;combatPanel.innerHTML='<span>Vitalidad <b></b></span><div class="health-track"><i></i></div>';container.appendChild(combatPanel);
+const enemyLabels=Array.from({length:8},()=>{const el=document.createElement('div');el.className='enemy-label';el.hidden=true;el.innerHTML='<span></span><div><i></i></div>';container.appendChild(el);return el});
+function renderCombatHUD(){if(!world.active()||world.spectator()){enemyLabels.forEach(l=>l.hidden=true);return}const hp=player.hp??100;combatPanel.querySelector('b').textContent=Math.ceil(hp)+'/100';combatPanel.querySelector('i').style.width=hp+'%';const near=enemies.filter(e=>!e.ally&&dist(player,e)<24).sort((a,b)=>dist(player,a)-dist(player,b)).slice(0,8);enemyLabels.forEach((l,i)=>{const e=near[i];if(!e){l.hidden=true;return}const q=worldToScreen(e.mesh.group.position.x,e.mesh.group.position.y+e.radius*2.7,e.mesh.group.position.z);l.hidden=q.behind||q.x<0||q.y<0||q.x>container.clientWidth||q.y>container.clientHeight;l.style.left=q.x+'px';l.style.top=q.y+'px';l.querySelector('span').textContent=e.type==='rival'?'GUARDIÁN ÁPEX':CATALOG[e.species]?.[0]||'Rival';l.querySelector('i').style.width=100*e.hp/e.maxHP+'%'})}
+const evolutionBanner=document.createElement('div');evolutionBanner.className='evolution-banner';evolutionBanner.textContent='EVOLUCIÓN';evolutionBanner.style.opacity='0';container.appendChild(evolutionBanner);
+const pauseButton=document.createElement('button');pauseButton.className='pause-button';pauseButton.textContent='Ⅱ';pauseButton.setAttribute('aria-label','Pausa');pauseButton.hidden=true;container.appendChild(pauseButton);const pausePanel=document.createElement('section');pausePanel.className='pause-panel';pausePanel.hidden=true;pausePanel.innerHTML='<h2>Partida en pausa</h2><button data-resume>Continuar</button><button data-save>Guardar partida</button><button data-exit>Volver al menú</button><p aria-live="polite"></p>';container.appendChild(pausePanel);
+function togglePause(){if(!running)return;if(world.journalOpen()){world.closeJournal();return}paused=!paused;pausePanel.hidden=!paused;for(const k of Object.keys(keys))keys[k]=false;resetJoystick();wantDash=false}pauseButton.addEventListener('click',togglePause);pausePanel.querySelector('[data-resume]').addEventListener('click',togglePause);pausePanel.querySelector('[data-save]').addEventListener('click',()=>{pausePanel.querySelector('p').textContent=world.save(player,score)?'Guardado correctamente':'Guardado disponible en modos de mundo'});pausePanel.querySelector('[data-exit]').addEventListener('click',()=>{if(world.active()&&!world.save(player,score)){pausePanel.querySelector('p').textContent='No se pudo guardar';return}running=false;paused=false;pausePanel.hidden=true;world.leave();previewDirty=true;startScreen.classList.remove('hidden')});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat)togglePause()});
+let previewDirty=true;const previewBadge=document.createElement('div');previewBadge.id='preview-badge';previewBadge.innerHTML='VISTA 3D EN VIVO<strong>Tiranosaurio Rex</strong>';container.appendChild(previewBadge);
+let dive=false;const diveBtn=document.createElement('button');diveBtn.className='dive-btn';diveBtn.textContent='Bucear';diveBtn.hidden=false;diveBtn.style.display='none';container.appendChild(diveBtn);diveBtn.addEventListener('click',()=>{if(running&&AQUATIC.includes(selectedSpecies)&&world.inWater(player))dive=!dive});
+let cameraMode=0;const cameraBtn=document.createElement('button');cameraBtn.textContent='Cámara';cameraBtn.style.cssText='position:absolute;right:8px;top:115px;z-index:7;border:1px solid #9ab8a2;border-radius:8px;background:#173926;color:white;padding:8px;display:none';container.appendChild(cameraBtn);cameraBtn.addEventListener('click',()=>{cameraMode=(cameraMode+1)%3;cameraBtn.textContent=['Cámara','Cenital','Cerca'][cameraMode]});
+world.bind({
+  onResume(c){initAudio();selectedSpecies=c.species;speciesCards.forEach(card=>card.classList.toggle('selected',card.dataset.species===selectedSpecies));renderSkinPicker(selectedSpecies);startScreen.classList.add('hidden');initGame(c)},
+  onSave(){world.notify(world.save(player,score)?'Partida guardada':'No se pudo guardar')},
+  onMenu(){if(!world.save(player,score)){world.notify('No se pudo guardar');return}running=false;world.leave();previewDirty=true;startScreen.classList.remove('hidden')},
+  onMutation(){world.mutate(player)},
+  onNest(){world.buildNest(player)},
+  onScent(){world.scent(player)},
+  onPack(){world.recruit(player,enemies,ENEMY_TYPES)},
+  onTerritory(){world.claim(player,(pts,xp)=>{score+=pts;gainXP(xp)})}
+});
+window.addEventListener('blur',()=>{for(const k of Object.keys(keys))keys[k]=false;wantDash=false;resetJoystick()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running&&world.active())world.save(player,score)});
+// Estado inicial: el juego no corre hasta pulsar "Comenzar"
+running = false;
+player = { x: ARENA_WIDTH / 2, y: ARENA_DEPTH / 2, vx: 0, vy: 0, level: 1, xp: 0, lives: MAX_LIVES, angle: 0, trail: [], mesh: null };
+rebuildPlayerMesh();
+enemies = []; particles = []; floatingTexts = []; pickups = []; shockwaves = []; score = 0;
+highScore = getHighScore();
+startHighScoreEl.textContent = `Récord actual: ${highScore} · Puntos acumulados: ${getLifetimeScore()}`;
+renderSkinPicker(selectedSpecies);
+renderLeaderboard();
+updateHUD();
+
+camera.position.set(0, 9, 17);
+camera.lookAt(0, 1.5, 0);
+
+requestAnimationFrame(gameLoop);
+
+// Registro del service worker (PWA instalable). Requiere HTTPS o localhost:
+// no funcionará abriendo el archivo directamente (file://) ni por IP local sin HTTPS.
+// Preview: sin service worker propio.
+</script>
+</body>
+</html>
