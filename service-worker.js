@@ -1,10 +1,11 @@
 // Service worker de Rex Evolution 3D: cachea el "app shell" y las peticiones de red
 // (incluyendo el módulo de three.js del CDN) para que el juego funcione sin conexión
 // después de la primera carga.
-const CACHE_NAME = 'rex-evolution-v8';
+const CACHE_NAME = 'rex-evolution-v9-survival';
 const APP_SHELL = [
   './',
   './index.html',
+  './js/world.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -22,12 +23,13 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('rex-evolution-') && k !== CACHE_NAME).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
@@ -39,7 +41,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
     })
   );
 });
