@@ -10,7 +10,7 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
     for(let y=0;y<256;y++)for(let x=0;x<256;x++){
       const i=(y*256+x)*4;let v;
       if(kind==='skin'){const xx=(x+(Math.floor(y/12)%2)*6)%12-6,yy=y%12-6;v=155+65*Math.max(0,1-Math.hypot(xx,yy)/7)+rng()*25}
-      else{v=165+22*Math.sin(x*.13+Math.sin(y*.12)*2)+18*Math.sin(y*.19)+rng()*44}
+      else{const grain=rng();v=145+28*Math.sin(x*.07+Math.sin(y*.09)*2)+20*Math.sin(y*.13+x*.04)+18*Math.sin(x*.39)*Math.cos(y*.43)+grain*35}
       im.data[i]=im.data[i+1]=im.data[i+2]=clamp(v,0,255);im.data[i+3]=255;
     }
     ctx.putImageData(im,0,0);const t=new T.CanvasTexture(canvas);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
@@ -28,13 +28,13 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
     col.multiplyScalar(.86+.22*(.5+.5*Math.sin(pos.getX(i)*.31+Math.cos(pos.getY(i)*.24))));colors.set([col.r,col.g,col.b],i*3);
   }
   pos.needsUpdate=true;ground.geometry.computeVertexNormals();ground.geometry.computeBoundingSphere();
-  ground.geometry.setAttribute('color',new T.BufferAttribute(colors,3));ground.material.color.set(0xffffff);ground.material.vertexColors=true;ground.material.map=groundTexture;ground.material.bumpMap=groundTexture;ground.material.bumpScale=.18;ground.material.roughness=.94;ground.material.needsUpdate=true;
-  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.13;
-  sun.shadow.bias=-.00025;sun.shadow.normalBias=.06;sun.shadow.radius=3;sun.shadow.camera.left=-31;sun.shadow.camera.right=31;sun.shadow.camera.top=31;sun.shadow.camera.bottom=-31;sun.shadow.camera.far=115;sun.shadow.camera.updateProjectionMatrix();scene.add(sun.target);
+  ground.geometry.setAttribute('color',new T.BufferAttribute(colors,3));ground.material.color.set(0xffffff);ground.material.vertexColors=true;ground.material.map=groundTexture;ground.material.bumpMap=groundTexture;ground.material.bumpScale=.32;ground.material.roughness=.94;ground.material.needsUpdate=true;
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
+  sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;sun.shadow.radius=4;sun.shadow.camera.left=-31;sun.shadow.camera.right=31;sun.shadow.camera.top=31;sun.shadow.camera.bottom=-31;sun.shadow.camera.far=115;sun.shadow.camera.updateProjectionMatrix();scene.add(sun.target);
   const sky=new T.Mesh(new T.SphereGeometry(185,24,14),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{horizon:{value:new T.Color(0x9cbaa4)},zenith:{value:new T.Color(0x427baf)},sunColor:{value:new T.Color(0xffd6a2)},sunDir:{value:new T.Vector3(.45,.75,.35).normalize()}},
+    side:T.BackSide,depthWrite:false,uniforms:{horizon:{value:new T.Color(0x9cbaa4)},zenith:{value:new T.Color(0x427baf)},sunColor:{value:new T.Color(0xffd6a2)},sunDir:{value:new T.Vector3(.45,.75,.35).normalize()},clock:{value:0}},
     vertexShader:'varying vec3 vDir; void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader:'varying vec3 vDir;uniform vec3 horizon,zenith,sunColor,sunDir;void main(){vec3 d=normalize(vDir);float h=smoothstep(-.12,.75,d.y);vec3 c=mix(horizon,zenith,h);float s=max(0.,dot(d,sunDir));c+=sunColor*(pow(s,95.)*.35+smoothstep(.998,.9994,s)*.9);gl_FragColor=vec4(c,1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+    fragmentShader:'varying vec3 vDir;uniform vec3 horizon,zenith,sunColor,sunDir;uniform float clock;float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(vDir);float h=smoothstep(-.12,.75,d.y);vec3 c=mix(horizon,zenith,h);vec2 uv=d.xz/max(.12,d.y+.16)*2.5+vec2(clock*.008,0.);float n=noise(uv)*.55+noise(uv*2.1)*.28+noise(uv*4.3)*.12+noise(uv*8.1)*.05;float cloud=smoothstep(.48,.72,n)*smoothstep(.02,.22,d.y);c=mix(c,mix(horizon,vec3(.82,.86,.88),.55),cloud*.72);float s=max(0.,dot(d,sunDir));c+=sunColor*(pow(s,95.)*.35+smoothstep(.998,.9994,s)*.9);gl_FragColor=vec4(c,1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
   }));sky.material.fragmentShader=sky.material.fragmentShader.replace('; #include',';\n#include');sky.frustumCulled=false;sky.renderOrder=-10;scene.add(sky);
   const horizon=new T.Color(),zenith=new T.Color(),sunTint=new T.Color();const dayHorizon=new T.Color(0xb5cdb6),warmHorizon=new T.Color(0xe7b181),dayZenith=new T.Color(0x477ca6),daySun=new T.Color(0xffe2b1);
   const nature=new T.Group();scene.add(nature);
@@ -63,12 +63,12 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
   }
   for(let i=0;i<90;i++){const x=(rng()-.5)*width,z=(rng()-.5)*height;if(ocean(x,z))continue;const s=.2+rng()*.65;rocks.push({x,y:s*.35,z,sx:s*1.6,sy:s*.7,sz:s,r:rng()*6,color:0x838779})}
   for(let i=0;i<32;i++){const a=i/32*Math.PI*2,h=7+rng()*15;peaks.push({x:Math.cos(a)*(width*.72+12),y:h*.35,z:Math.sin(a)*(height*.72+12),sx:8+rng()*10,sy:h,sz:8+rng()*10,r:rng()*6,color:0x64786b})}
-  const mat=(color,roughness=1)=>new T.MeshStandardMaterial({color,roughness,flatShading:true});
-  batch(new T.CylinderGeometry(.62,1,1,7),mat(0x68503b),bark);
-  batch(new T.IcosahedronGeometry(1,1),mat(0xffffff),canopy);
+  const mat=(color,roughness=1)=>new T.MeshStandardMaterial({color,roughness,flatShading:false});
+  batch(new T.CylinderGeometry(.48,1,1,10),mat(0x68503b),bark);
+  batch(new T.IcosahedronGeometry(1,2),mat(0xffffff),canopy);
   const plants=batch(new T.SphereGeometry(1,5,4),mat(0xffffff),fern);
   batch(new T.DodecahedronGeometry(1,0),mat(0xffffff),rocks);
-  batch(new T.ConeGeometry(1,1,6),mat(0xffffff),peaks);
+  batch(new T.ConeGeometry(1,1,9),mat(0xffffff),peaks);
   const waterMat=new T.MeshStandardMaterial({color:0x277e91,roughness:.28,metalness:.18,transparent:true,opacity:.86,bumpMap:groundTexture,bumpScale:.12});
   const water=new T.Mesh(new T.PlaneGeometry(width/3,height/2,30,24),waterMat);water.rotation.x=-Math.PI/2;water.position.set(width/3,.05,height/4);scene.add(water);
   const waterPos=water.geometry.attributes.position;
@@ -85,8 +85,8 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
     const warm=Math.pow(1-Math.abs(day-.55)*1.8,3);
     horizon.set(0x344754).lerp(dayHorizon,day).lerp(warmHorizon,clamp(warm*.35,0,.35));
     zenith.set(0x0a1730).lerp(dayZenith,day);sunTint.set(0xa4c4ff).lerp(daySun,day);
-    sky.position.copy(camera.position);sky.material.uniforms.horizon.value.copy(horizon);sky.material.uniforms.zenith.value.copy(zenith);sky.material.uniforms.sunColor.value.copy(sunTint);
-    sun.color.copy(sunTint);sun.intensity=mix(.16,2.25,day);hemi.intensity=mix(.45,1.5,day);scene.fog.color.copy(horizon);scene.fog.near=weather==='Niebla'?15:weather==='Tormenta'?20:34;scene.fog.far=weather==='Niebla'?45:weather==='Tormenta'?65:132;
+    sky.position.copy(camera.position);sky.material.uniforms.clock.value=t;sky.material.uniforms.horizon.value.copy(horizon);sky.material.uniforms.zenith.value.copy(zenith);sky.material.uniforms.sunColor.value.copy(sunTint);
+    sun.color.copy(sunTint);sun.intensity=mix(.12,2.65,day);hemi.intensity=mix(.32,1.05,day);scene.fog.color.copy(horizon);scene.fog.near=weather==='Niebla'?15:weather==='Tormenta'?20:34;scene.fog.far=weather==='Niebla'?45:weather==='Tormenta'?65:155;
     if(underwater){scene.fog.color.set(0x1d6674);scene.fog.near=2;scene.fog.far=24;sky.material.uniforms.horizon.value.set(0x236779);sky.material.uniforms.zenith.value.set(0x154453);}
     const px=player.position.x,pz=player.position.z;sun.target.position.set(px,terrain.surface(px,pz),pz);sun.position.set(px+24,45,pz+15);sun.target.updateMatrixWorld();
     plants.rotation.y=Math.sin(t*.7)*.002;

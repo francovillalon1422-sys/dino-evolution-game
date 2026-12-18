@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V7.1 · GENERATIONS</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V7.2 · NATURAL WORLD</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -677,7 +677,7 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xfff2d0, 1.15);
 sunLight.position.set(35, 55, 20);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+const shadowSize=matchMedia('(pointer: coarse)').matches?1024:2048;sunLight.shadow.mapSize.set(shadowSize,shadowSize);
 sunLight.shadow.camera.left = -70;
 sunLight.shadow.camera.right = 70;
 sunLight.shadow.camera.top = 70;
@@ -2306,7 +2306,7 @@ function syncScene(dt) {
     camera.position.x += rand(-shakeMag, shakeMag);
     camera.position.y += rand(-shakeMag, shakeMag);
   }
-  const lookAhead=dive||cameraMode===1?0:cameraMode===2?2:6;const heading=world.spectator()?0:Math.hypot(player.vx,player.vy);camera.lookAt(observed.position.x+(heading>1?player.vx/heading*lookAhead:0), observed.position.y+(dive?.25:1.5),observed.position.z+(heading>1?player.vy/heading*lookAhead:0));
+  const lookAhead=dive||cameraMode===1?0:cameraMode===2?1.5:3;const heading=world.spectator()?0:Math.hypot(player.vx,player.vy);camera.lookAt(observed.position.x+(heading>1?player.vx/heading*lookAhead:0), observed.position.y+(dive?.25:1.5),observed.position.z+(heading>1?player.vy/heading*lookAhead:0));
   renderCombatHUD();
   visual.tick(dt,{camera,player:player.mesh.group,speed:playerSpeed,age:gameTime,weather:world.weather(),running:true,aquatic:!!levelDef.flying||AQUATIC.includes(selectedSpecies),arcade:!world.active(),spectator:world.spectator(),underwater:dive&&camera.position.y<0});
   soundscape.tick(dt,{running:true,speed:world.spectator()?0:playerSpeed,weather:world.weather(),wet:terrain.ocean(worldX(player.x),worldZ(player.y)),airborne:!!levelDef.flying});
