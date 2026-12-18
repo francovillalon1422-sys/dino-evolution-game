@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Rex Evolution — Prehistoric World V6</title>
+<title>Rex Evolution — Prehistoric Realism V8</title>
 
 <!-- PWA: instalable desde el navegador (Agregar a pantalla de inicio) -->
 <!-- Preview web: no instala ni reemplaza la PWA estable. -->
@@ -417,6 +417,7 @@
   }
 </style>
 <link rel="stylesheet" href="visual.css">
+<link rel="stylesheet" href="realism.css">
 </head>
 <body>
 
@@ -461,7 +462,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V7.2 · NATURAL WORLD</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC REALISM · V8</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -546,6 +547,7 @@ import { createVisuals } from './js/visuals.js';
 import { makeTerrain,createSoundscape } from './js/terrain.js';
 import {createFrontier} from './js/frontier.js';
 import {growth,familyStep} from './js/generations.js';
+import {organicTail} from './js/realism.js';
 import {enemyHP,attackDamage,incomingDamage,hitPlayer} from './js/progression.js';
 import { CATALOG, AQUATIC, FLYING } from './js/catalog.js';
 
@@ -1146,7 +1148,7 @@ function buildRealPlayerModel(variant, radius, skinConfig) {
       child.material = Array.isArray(child.material) ? child.material.map((m) => m.clone()) : child.material.clone();
       if (skinConfig && skinConfig.colors) {
         const mats = Array.isArray(child.material) ? child.material : [child.material];
-        mats.forEach((mat) => tintMaterialToward(mat, skinConfig.colors.color));
+        mats.forEach((mat) => {tintMaterialToward(mat,skinConfig.colors.color);visual.enhance(mat)});
       }
     }
   });
@@ -1249,18 +1251,17 @@ function buildDinoGroup(palette, variant, detail) {
 
   // --- Cuerpo + vientre más claro ---
   const bodyRadius = isQuad ? 1.05 : variant === 'raptor' ? 0.8 : 0.9;
-  const bodyScaleXYZ = isQuad ? [1.05, 0.7, 1.3] : variant === 'raptor' ? [0.85, 0.62, 1.0] : isFlyer ? [0.9, 0.62, 1.05] : [1, 0.7, 1.1];
+  const bodyScaleXYZ = isQuad ? [1.35,.78,.78] : variant==='raptor'?[1.15,.68,.53]:isFlyer?[1.05,.62,.55]:[1.24,.82,.65];
   const bodyHalfHeight = bodyRadius * bodyScaleXYZ[1];
   const bodyY = bodyHalfHeight - 0.1;
-  addTorso(new THREE.SphereGeometry(bodyRadius, 16, 12), matBody, -0.15, bodyY, 0).scale.set(bodyScaleXYZ[0], bodyScaleXYZ[1], bodyScaleXYZ[2]);
+  addTorso(new THREE.SphereGeometry(bodyRadius, 24, 16), matBody, -0.15, bodyY, 0).scale.set(bodyScaleXYZ[0], bodyScaleXYZ[1], bodyScaleXYZ[2]);
   addTorso(new THREE.SphereGeometry(bodyRadius * 0.83, 16, 12), matLight, -0.2, bodyY - 0.28, 0)
     .scale.set(bodyScaleXYZ[0] * 0.9, bodyScaleXYZ[1] * 0.7, bodyScaleXYZ[2] * 0.85);
 
   // --- Cola (longitud según especie: corta y robusta en el triceratops, timón corto en el volador) ---
   const tailLen = isFlyer ? .38 : variant === 'brachio' ? 2.4 : variant === 'spino' ? 2.5 : variant === 'giant' ? 2.1 : variant === 'small' ? 1.5
     : variant === 'raptor' ? 2.1 : isQuad ? 1.0 : isFlyer ? 0.9 : 1.8;
-  const tail = addTorso(new THREE.ConeGeometry(isQuad ? 0.3 : 0.36, tailLen, 6), matBody, -1.15, bodyY - 0.1, 0);
-  tail.rotation.z = Math.PI / 2;
+  const tail = addTorso(organicTail(THREE,tailLen,isQuad?.32:.38),matBody,-.78,bodyY-.05,0);
   if (variant === 'giant') {
     addTorso(new THREE.SphereGeometry(0.34, 6, 5), matDark, -1.15 - tailLen * 0.85, bodyY - 0.25, 0);
   }
@@ -1357,7 +1358,7 @@ function buildDinoGroup(palette, variant, detail) {
   const headX = isFlyer ? 1.75 : isQuad ? 1.25 : 1.35;
   const headY = variant === 'plesio' ? bodyY+1.7 : variant === 'brachio' ? bodyY+2.5 : isFlyer ? bodyY + 0.75 : bodyY + 0.1;
   if(['marine','plesio'].includes(variant)){for(const z of [-1,1]){const fin=addTorso(new THREE.SphereGeometry(.45,6,4),matDark,0,bodyY-.1,z);fin.scale.set(.8,.18,1.6)}}
-  const head = addTorso(new THREE.SphereGeometry(0.55, 16, 12), matBody, headX, headY, 0);
+  const head = addTorso(new THREE.SphereGeometry(0.55, 24, 16), matBody, headX, headY, 0);
   head.scale.set(headScale, headScale, headScale);
   if (isFlyer) head.scale.x *= 0.75; // cabeza/pico más alargados hacia adelante
   if (variant === 'spino') head.scale.x *= 1.55;
@@ -1395,8 +1396,8 @@ function buildDinoGroup(palette, variant, detail) {
 
   // Ojos (a ambos lados, esclera blanca + pupila)
   [0.26, -0.26].forEach((zSide) => {
-    addTorso(new THREE.SphereGeometry(0.13, 8, 6), matWhite, headX + 0.2, headY + 0.15, zSide * headScale);
-    addTorso(new THREE.SphereGeometry(0.065, 6, 6), matEyeBlack, headX + 0.27, headY + 0.15, zSide * 0.85 * headScale);
+    addTorso(new THREE.SphereGeometry(.09,12,8),new THREE.MeshStandardMaterial({color:0xb88a39,roughness:.3}),headX+.2,headY+.15,zSide*1.55*headScale);
+    addTorso(new THREE.SphereGeometry(.045,10,8),matEyeBlack,headX+.23,headY+.15,zSide*1.8*headScale);
   });
 
   // Fosas nasales
@@ -2296,8 +2297,8 @@ function syncScene(dt) {
   const camHeight = (cameraMode===1?55:cameraMode===2?3.7:cameraMode===3?30:6.5) + player.level * 1.5 + (levelDef.flying ? levelDef.flightHeight : 0);
   const camDist = (cameraMode===1?8:cameraMode===2?7:cameraMode===3?38:13) + player.level * 2 + Math.min(4,playerSpeed*.25);
   const observed=world.spectator()&&enemies.length?enemies[Math.floor(gameTime/12)%enemies.length].mesh.group:player.mesh.group;
-  const targetCamX = observed.position.x;
-  const targetCamZ = observed.position.z + camDist;
+  const follow=cameraMode===2&&world.active()&&!world.spectator();const targetCamX=observed.position.x-(follow?Math.cos(player.angle)*camDist:0);
+  const targetCamZ=observed.position.z+(follow?Math.sin(player.angle)*camDist:camDist);
   camera.position.x += (targetCamX - camera.position.x) * clamp(dt * 4, 0, 1);
   camera.position.z += (targetCamZ - camera.position.z) * clamp(dt * 4, 0, 1);
   const camY=dive?-.65:Math.max(terrain.surface(targetCamX,targetCamZ)+2.5,observed.position.y+camHeight);
@@ -2401,7 +2402,7 @@ const pauseButton=document.createElement('button');pauseButton.className='pause-
 function togglePause(){if(!running)return;if(world.journalOpen()){world.closeJournal();return}paused=!paused;pausePanel.hidden=!paused;for(const k of Object.keys(keys))keys[k]=false;resetJoystick();wantDash=false}pauseButton.addEventListener('click',togglePause);pausePanel.querySelector('[data-resume]').addEventListener('click',togglePause);pausePanel.querySelector('[data-save]').addEventListener('click',()=>{pausePanel.querySelector('p').textContent=world.save(player,score)?'Guardado correctamente':'Guardado disponible en modos de mundo'});pausePanel.querySelector('[data-exit]').addEventListener('click',()=>{if(world.active()&&!world.save(player,score)){pausePanel.querySelector('p').textContent='No se pudo guardar';return}running=false;paused=false;pausePanel.hidden=true;world.leave();previewDirty=true;startScreen.classList.remove('hidden')});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat)togglePause()});
 let previewDirty=true;const previewBadge=document.createElement('div');previewBadge.id='preview-badge';previewBadge.innerHTML='VISTA 3D EN VIVO<strong>Tiranosaurio Rex</strong>';container.appendChild(previewBadge);
 let dive=false;const diveBtn=document.createElement('button');diveBtn.className='dive-btn';diveBtn.textContent='Bucear';diveBtn.hidden=false;diveBtn.style.display='none';container.appendChild(diveBtn);diveBtn.addEventListener('click',()=>{if(running&&AQUATIC.includes(selectedSpecies)&&world.inWater(player))dive=!dive});
-let cameraMode=0;const cameraBtn=document.createElement('button');cameraBtn.textContent='Vista amplia';cameraBtn.style.cssText='position:absolute;right:8px;top:115px;z-index:7;border:1px solid #9ab8a2;border-radius:8px;background:#173926;color:white;padding:8px;display:none';container.appendChild(cameraBtn);cameraBtn.addEventListener('click',()=>{cameraMode=(cameraMode+1)%4;cameraBtn.textContent=['Vista amplia','Mapa aéreo','Cerca','Panorámica'][cameraMode]});
+let cameraMode=0;const cameraBtn=document.createElement('button');cameraBtn.textContent='Vista amplia';cameraBtn.style.cssText='position:absolute;right:8px;top:115px;z-index:7;border:1px solid #9ab8a2;border-radius:8px;background:#173926;color:white;padding:8px;display:none';container.appendChild(cameraBtn);cameraBtn.addEventListener('click',()=>{cameraMode=(cameraMode+1)%4;cameraBtn.textContent=['Vista amplia','Mapa aéreo','Cinemática','Panorámica'][cameraMode]});
 world.bind({
   onResume(c){initAudio();selectedSpecies=c.species;speciesCards.forEach(card=>card.classList.toggle('selected',card.dataset.species===selectedSpecies));renderSkinPicker(selectedSpecies);startScreen.classList.add('hidden');initGame(c)},
   onSave(){world.notify(world.save(player,score)?'Partida guardada':'No se pudo guardar')},

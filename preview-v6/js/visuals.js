@@ -69,7 +69,7 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
   const plants=batch(new T.SphereGeometry(1,5,4),mat(0xffffff),fern);
   batch(new T.DodecahedronGeometry(1,0),mat(0xffffff),rocks);
   batch(new T.ConeGeometry(1,1,9),mat(0xffffff),peaks);
-  const waterMat=new T.MeshStandardMaterial({color:0x277e91,roughness:.28,metalness:.18,transparent:true,opacity:.86,bumpMap:groundTexture,bumpScale:.12});
+  const waterMat=new T.MeshPhysicalMaterial({color:0x367b86,roughness:.19,metalness:.12,clearcoat:.85,clearcoatRoughness:.16,transparent:true,opacity:.82,bumpMap:groundTexture,bumpScale:.16});
   const water=new T.Mesh(new T.PlaneGeometry(width/3,height/2,30,24),waterMat);water.rotation.x=-Math.PI/2;water.position.set(width/3,.05,height/4);scene.add(water);
   const waterPos=water.geometry.attributes.position;
   const rainGeo=new T.BufferGeometry(),rainArr=new Float32Array(120*6);rainGeo.setAttribute('position',new T.BufferAttribute(rainArr,3));
@@ -101,6 +101,6 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
     for(const r of prints){r.life=Math.max(0,r.life-dt);r.m.visible=r.life>0;r.m.material.opacity=Math.min(.18,r.life*.07)}
     let active=false;dustState.forEach((d,i)=>{d.life=Math.max(0,d.life-dt);if(d.life){active=true;d.x+=d.vx*dt;d.z+=d.vz*dt;d.y+=dt*.8;dustArr.set([d.x,d.y,d.z],i*3)}else dustArr.set([0,-100,0],i*3)});dust.visible=active;dustGeo.attributes.position.needsUpdate=true;
   }
-  function enhance(mat){if(mat?.isMeshStandardMaterial){mat.bumpMap=skin;mat.bumpScale=.045;mat.roughness=.76;mat.needsUpdate=true}return mat}
+  function enhance(mat){if(mat?.isMeshStandardMaterial){mat.bumpMap=skin;mat.bumpScale=.075;mat.roughness=.82;mat.needsUpdate=true}return mat}
   return {tick,reset,enhance};
 }

@@ -1,0 +1,8 @@
+/* V8: restrained, high contrast field interface */
+:root{color-scheme:dark;--glass:rgba(12,22,24,.78);--line:rgba(213,229,218,.24)}
+html,body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#101b1c}
+.hud-panel,#mute-btn,#joystick-base{background:var(--glass)!important;border:1px solid var(--line)!important;box-shadow:0 4px 18px #0005!important;border-radius:12px!important}
+.btn{border-radius:10px!important;background:linear-gradient(135deg,#c5aa73,#80633b)!important;color:#151b18!important;text-shadow:none!important;box-shadow:0 5px 18px #0006!important}
+.btn-secondary{background:#263a38!important;color:#edf2e9!important}
+#xp-bar-fill{background:linear-gradient(90deg,#b39a62,#e8d8a2)!important}
+#joystick-thumb{background:#d8dfd2aa!important;border:1px solid #fff7!important}
