@@ -44,18 +44,18 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
     items.forEach((o,i)=>{dummy.position.set(o.x,o.y+terrain.heightAt(o.x,o.z),o.z);dummy.rotation.set(o.rx||0,o.r||0,o.rz||0);dummy.scale.set(o.sx||1,o.sy||1,o.sz||1);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);if(o.color)m.setColorAt(i,new T.Color(o.color))});
     m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere();nature.add(m);return m;
   }
-  const bark=[],canopy=[],fern=[],rocks=[],grass=[],peaks=[];
+  const bark=[],canopy=[],fern=[],rocks=[],grass=[],peaks=[],conifers=[];
   const ocean=(x,z)=>x>width/6&&z>0;
-  for(let i=0;i<105;i++){
+  for(let i=0;i<165;i++){
     const x=(rng()-.5)*width,z=(rng()-.5)*height;
     if(ocean(x,z)||Math.hypot(x,z)<8)continue;
     const dry=x>-width/6&&x<width/6&&z<0, snow=x< -width/6&&z>0;
     if(dry&&rng()>.24)continue;
     const h=2.7+rng()*4,r=.26+rng()*.25;
     bark.push({x,y:h*.5,z,sx:r,sy:h,sz:r,r:rng()*6});
-    for(let k=0;k<3;k++){const s=1.3+rng()*.8;canopy.push({x:x+(rng()-.5)*1.5,y:h*.68+k*h*.14,z:z+(rng()-.5)*1.5,sx:s*(1-k*.13),sy:s*.72,sz:s,r:rng()*6,color:snow?0xa7bab1:dry?0x8c8950:[0x2f6538,0x51743c,0x3a7951][k]})}
+    if(!dry&&rng()<.45){for(let k=0;k<4;k++)conifers.push({x,y:h*.48+k*h*.19,z,sx:1.65-k*.29,sy:h*.43,sz:1.65-k*.29,color:snow?0x8dada1:0x355b3b});continue;}for(let k=0;k<3;k++){const s=1.3+rng()*.8;canopy.push({x:x+(rng()-.5)*1.5,y:h*.68+k*h*.14,z:z+(rng()-.5)*1.5,sx:s*(1-k*.13),sy:s*.72,sz:s,r:rng()*6,color:snow?0xa7bab1:dry?0x8c8950:[0x2f6538,0x51743c,0x3a7951][k]})}
   }
-  for(let i=0;i<260;i++){
+  for(let i=0;i<420;i++){
     const x=(rng()-.5)*width,z=(rng()-.5)*height;if(ocean(x,z))continue;
     const dry=x>-width/6&&x<width/6&&z<0;if(dry&&rng()>.18)continue;
     const s=.25+rng()*.55;
@@ -65,13 +65,13 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
   for(let i=0;i<32;i++){const a=i/32*Math.PI*2,h=7+rng()*15;peaks.push({x:Math.cos(a)*(width*.72+12),y:h*.35,z:Math.sin(a)*(height*.72+12),sx:8+rng()*10,sy:h,sz:8+rng()*10,r:rng()*6,color:0x64786b})}
   const mat=(color,roughness=1)=>new T.MeshStandardMaterial({color,roughness,flatShading:false});
   batch(new T.CylinderGeometry(.48,1,1,10),mat(0x68503b),bark);
-  batch(new T.IcosahedronGeometry(1,2),mat(0xffffff),canopy);
+  batch(new T.IcosahedronGeometry(1,2),mat(0xffffff),canopy);batch(new T.ConeGeometry(1,1,10),mat(0xffffff),conifers);
   const leaf=new T.BufferGeometry(),lp=[],li=[];for(let j=0;j<=10;j++){const t=j/10,w=Math.sin(Math.PI*t)*.65;lp.push(-w,t*1.5,Math.sin(t*Math.PI)*.32,0,t*1.5,Math.sin(t*Math.PI)*.32+.09,w,t*1.5,Math.sin(t*Math.PI)*.32);if(j<10){const b=j*3;li.push(b,b+3,b+1,b+1,b+3,b+4,b+1,b+4,b+2,b+2,b+4,b+5)}}leaf.setAttribute('position',new T.Float32BufferAttribute(lp,3));leaf.setIndex(li);leaf.computeVertexNormals();const lm=mat(0xffffff);lm.side=T.DoubleSide;const plants=batch(leaf,lm,fern.map(o=>({...o,sx:o.sz,sy:o.sy*.7,sz:o.sz,rx:.8})));
   batch(new T.DodecahedronGeometry(1,0),mat(0xffffff),rocks);
   batch(new T.ConeGeometry(1,1,9),mat(0xffffff),peaks);
   const waterMat=new T.MeshPhysicalMaterial({color:0x367b86,roughness:.19,metalness:.12,clearcoat:.85,clearcoatRoughness:.16,transparent:true,opacity:.82,bumpMap:groundTexture,bumpScale:.16});
   const water=new T.Mesh(new T.PlaneGeometry(width/3,height/2,30,24),waterMat);water.rotation.x=-Math.PI/2;water.position.set(width/3,.05,height/4);scene.add(water);
-  const waterPos=water.geometry.attributes.position;
+  const waterPos=water.geometry.attributes.position;let perfTime=0,perfFrames=0,adaptive=1;const baseDpr=Math.min(devicePixelRatio||1,2);
   const rainGeo=new T.BufferGeometry(),rainArr=new Float32Array(120*6);rainGeo.setAttribute('position',new T.BufferAttribute(rainArr,3));
   const rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({color:0xc0dce8,transparent:true,opacity:.43,depthWrite:false}));rain.frustumCulled=false;rain.visible=false;scene.add(rain);
   const dustGeo=new T.BufferGeometry(),dustArr=new Float32Array(64*3);dustGeo.setAttribute('position',new T.BufferAttribute(dustArr,3));
@@ -81,7 +81,7 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
   const printGeo=new T.PlaneGeometry(.55,.75);const prints=Array.from({length:24},()=>{const m=new T.Mesh(printGeo,new T.MeshBasicMaterial({color:0x201d15,map:footTexture,transparent:true,opacity:.18,depthWrite:false}));m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);return {m,life:0}});let printSlot=0,footClock=0;
   function reset(){for(const d of dustState)d.life=0;for(const r of [...rings,...prints]){r.life=0;r.m.visible=false}dust.visible=false;rain.visible=false;footClock=0;dustClock=0}
   function tick(dt,{camera,player,speed=0,age=0,weather='',running=false,aquatic=false,arcade=false,spectator=false,underwater=false}){
-    const t=age;const day=arcade||!running?1:.5+.5*Math.cos(t*Math.PI/90);
+    if(running){perfTime+=dt;perfFrames++;if(perfTime>3){const fps=perfFrames/perfTime;const next=clamp(adaptive+(fps<27?-.15:fps>53?.08:0),.55,1);if(Math.abs(next-adaptive)>.01){adaptive=next;renderer.setPixelRatio(Math.max(.65,baseDpr*adaptive))}perfTime=0;perfFrames=0}}const t=age;const day=arcade||!running?1:.5+.5*Math.cos(t*Math.PI/90);
     const warm=Math.pow(1-Math.abs(day-.55)*1.8,3);
     horizon.set(0x344754).lerp(dayHorizon,day).lerp(warmHorizon,clamp(warm*.35,0,.35));
     zenith.set(0x0a1730).lerp(dayZenith,day);sunTint.set(0xa4c4ff).lerp(daySun,day);
