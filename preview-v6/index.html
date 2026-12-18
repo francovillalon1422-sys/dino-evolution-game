@@ -1080,38 +1080,38 @@ const DASH_COOLDOWN = 9;
 // ================================================================
 const REAL_MODEL_CONFIG = {
   "rex": {
-    "url": "https://models.vinish.dev/dinosaurs/tyrannosaurus-rex.glb",
+    "url": "./assets/dinosaurs/tyrannosaurus-rex.glb", "remote": "https://models.vinish.dev/dinosaurs/tyrannosaurus-rex.glb",
     "facingOffset": 1.5707963267948966,
     "fallback": "../models/T-Rex.glb"
   },
   "raptor": {
-    "url": "https://models.vinish.dev/dinosaurs/velociraptor.glb",
+    "url": "./assets/dinosaurs/velociraptor.glb", "remote": "https://models.vinish.dev/dinosaurs/velociraptor.glb",
     "facingOffset": 1.5707963267948966,
     "fallback": "../models/Velociraptor.glb"
   },
   "trike": {
-    "url": "https://models.vinish.dev/dinosaurs/triceratops.glb",
+    "url": "./assets/dinosaurs/triceratops.glb", "remote": "https://models.vinish.dev/dinosaurs/triceratops.glb",
     "facingOffset": 1.5707963267948966,
     "fallback": "../models/Triceratops.glb"
   },
   "stego": {
-    "url": "https://models.vinish.dev/dinosaurs/stegosaurus.glb",
+    "url": "./assets/dinosaurs/stegosaurus.glb", "remote": "https://models.vinish.dev/dinosaurs/stegosaurus.glb",
     "facingOffset": 1.5707963267948966
   },
   "brachio": {
-    "url": "https://models.vinish.dev/dinosaurs/brachiosaurus.glb",
+    "url": "./assets/dinosaurs/brachiosaurus.glb", "remote": "https://models.vinish.dev/dinosaurs/brachiosaurus.glb",
     "facingOffset": 1.5707963267948966
   },
   "anky": {
-    "url": "https://models.vinish.dev/dinosaurs/ankylosaurus.glb",
+    "url": "./assets/dinosaurs/ankylosaurus.glb", "remote": "https://models.vinish.dev/dinosaurs/ankylosaurus.glb",
     "facingOffset": 1.5707963267948966
   },
   "para": {
-    "url": "https://models.vinish.dev/dinosaurs/parasaurolophus.glb",
+    "url": "./assets/dinosaurs/parasaurolophus.glb", "remote": "https://models.vinish.dev/dinosaurs/parasaurolophus.glb",
     "facingOffset": 1.5707963267948966
   },
   "flyer": {
-    "url": "https://models.vinish.dev/dinosaurs/pteranodon.glb",
+    "url": "./assets/dinosaurs/pteranodon.glb", "remote": "https://models.vinish.dev/dinosaurs/pteranodon.glb",
     "facingOffset": 1.5707963267948966
   }
 };
@@ -1125,7 +1125,7 @@ function loadRealModel(variant){
  const cfg=REAL_MODEL_CONFIG[variant];
  return new Promise((resolve,reject)=>{
  const accept=gltf=>{gltf.scene.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(gltf.scene),size=box.getSize(new THREE.Vector3());const normalizeScale=variant==='flyer'?5.2/Math.max(size.x,size.z,.001):Math.min(1.6/Math.max(size.y,.001),5.8/Math.max(size.x,size.z,.001));realModelCache[variant]={scene:gltf.scene,animations:gltf.animations,normalizeScale,groundOffset:-box.min.y*normalizeScale};resolve();};
- gltfLoader.load(cfg.url,accept,undefined,()=>cfg.fallback?gltfLoader.load(cfg.fallback,accept,undefined,reject):reject(new Error('Model unavailable '+variant)));
+ const urls=[cfg.url,cfg.remote,cfg.fallback].filter(Boolean);const next=()=>{const url=urls.shift();if(!url){reject(new Error('Model unavailable '+variant));return}gltfLoader.load(url,accept,undefined,next)};next();
  });
 }
 function preloadRealModels() {

@@ -66,7 +66,7 @@ export function createVisuals(T,{scene,renderer,ground,sun,hemi,width,height,ter
   const mat=(color,roughness=1)=>new T.MeshStandardMaterial({color,roughness,flatShading:false});
   batch(new T.CylinderGeometry(.48,1,1,10),mat(0x68503b),bark);
   batch(new T.IcosahedronGeometry(1,2),mat(0xffffff),canopy);
-  const plants=batch(new T.SphereGeometry(1,5,4),mat(0xffffff),fern);
+  const leaf=new T.BufferGeometry(),lp=[],li=[];for(let j=0;j<=10;j++){const t=j/10,w=Math.sin(Math.PI*t)*.65;lp.push(-w,t*1.5,Math.sin(t*Math.PI)*.32,0,t*1.5,Math.sin(t*Math.PI)*.32+.09,w,t*1.5,Math.sin(t*Math.PI)*.32);if(j<10){const b=j*3;li.push(b,b+3,b+1,b+1,b+3,b+4,b+1,b+4,b+2,b+2,b+4,b+5)}}leaf.setAttribute('position',new T.Float32BufferAttribute(lp,3));leaf.setIndex(li);leaf.computeVertexNormals();const lm=mat(0xffffff);lm.side=T.DoubleSide;const plants=batch(leaf,lm,fern.map(o=>({...o,sx:o.sz,sy:o.sy*.7,sz:o.sz,rx:.8})));
   batch(new T.DodecahedronGeometry(1,0),mat(0xffffff),rocks);
   batch(new T.ConeGeometry(1,1,9),mat(0xffffff),peaks);
   const waterMat=new T.MeshPhysicalMaterial({color:0x367b86,roughness:.19,metalness:.12,clearcoat:.85,clearcoatRoughness:.16,transparent:true,opacity:.82,bumpMap:groundTexture,bumpScale:.16});
