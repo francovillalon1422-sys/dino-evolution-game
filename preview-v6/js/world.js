@@ -11,6 +11,7 @@ export const REGIONS = [
 export const MODES = {
   arcade:'Arcade original', survival:'Supervivencia', sandbox:'Exploración libre', extinction:'Extinción', story:'Historia: legado', arena:'Arena', spectator:'Observador'
 };
+import {ecology} from './ecosystem.js';
 import { CATALOG, HERBIVORES, SPECIES_KEYS, AQUATIC, FLYING, seeded } from './catalog.js';
 import {createProgress,validProgress,allocate,collectItem,consumeItem,CHAPTERS,SKILLS,advanceCampaign} from './progression.js';
 const SAVE='rexPreviewV6.world.checkpoint.v2', RECORD='rexPreviewV6.world.records.v1', ACH='rexPreviewV6.world.achievements.v1';
@@ -184,6 +185,7 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   function steer(e,enemies,p,def,defs,dt){
     if(!state||def.isRival)return;
     if(e.ally){const d=distance(e,p),a=Math.atan2(p.y-e.y,p.x-e.x);e.vx=d>4?Math.cos(a)*Math.min(12,d):0;e.vy=d>4?Math.sin(a)*Math.min(12,d):0;return;}
+    if(state.mode!=='arena'){ecology(e,enemies,p,def,dt,resources,state.species);return;}
     let target=null,flee=false;
     if(def.level<p.level&&!HERBIVORES.includes(state.species)&&distance(e,p)<13){target=p;flee=true}
     else if(def.level>p.level&&distance(e,p)<14){target=p}
@@ -194,11 +196,11 @@ export function createWorld({THREE,scene,container,width,height,worldX,worldZ,he
   function hunt(enemies,defs,dt,removeEnemy){
     if(!state)return;
     for(const predator of [...enemies]){
-      const def=defs[predator.type];if(predator.ally||def.level<2||def.isRival||!enemies.includes(predator))continue;
+      const def=defs[predator.type];if(predator.ally||def.level<2||def.isRival||!enemies.includes(predator)||(state.mode!=='arena'&&(HERBIVORES.includes(predator.species)||FLYING.includes(predator.species)||predator.behavior!=='Cazando')))continue;
       predator.huntCooldown=Math.max(0,(predator.huntCooldown||0)-dt);
       if(predator.huntCooldown>0)continue;
       const prey=enemies.find(e=>e!==predator&&!e.ally&&!defs[e.type].isRival&&defs[e.type].level<def.level&&distance(e,predator)<e.radius+predator.radius);
-      if(prey){removeEnemy(prey);predator.huntCooldown=8}
+      if(prey&&(state.mode==='arena'||HERBIVORES.includes(prey.species))){removeEnemy(prey);predator.huntCooldown=8;predator.hunger=100}
     }
   }
   function save(p,score){
