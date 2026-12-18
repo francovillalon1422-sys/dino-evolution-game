@@ -1,0 +1,1 @@
+Eight animated models by vinish.dev (https://vinish.dev/free-3d-models/dinosaurs), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Scale and tint adapted. Remote GLB loading with local/procedural fallback. Browser CORS and rendering not yet verified.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Rex Evolution — Prehistoric Realism V8</title>
+<title>Rex Evolution — Jurassic Realism V9</title>
 
 <!-- PWA: instalable desde el navegador (Agregar a pantalla de inicio) -->
 <!-- Preview web: no instala ni reemplaza la PWA estable. -->
@@ -462,7 +462,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC REALISM · V8</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">JURASSIC REALISM · V9</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -504,7 +504,7 @@
       <ol id="leaderboard-list"></ol>
     </div>
     <p id="start-high-score">Récord actual: 0</p>
-    <button class="btn" id="start-btn">Comenzar a Cazar</button>
+    <button class="btn" id="start-btn">Comenzar a Cazar</button><div style="font-size:11px;color:#ddd;margin:8px">Modelos: <a style="color:#ddd" href="https://vinish.dev/free-3d-models/dinosaurs" target="_blank" rel="noopener">vinish.dev</a> · <a style="color:#ddd" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · escala y color adaptados.</div>
   </div>
 
   <!-- Pantalla de Game Over -->
@@ -1079,9 +1079,41 @@ const DASH_COOLDOWN = 9;
 // generado por código automáticamente — el juego nunca se rompe por esto.
 // ================================================================
 const REAL_MODEL_CONFIG = {
-  rex:    { url: '../models/T-Rex.glb', facingOffset: Math.PI / 2 },
-  raptor: { url: '../models/Velociraptor.glb', facingOffset: Math.PI / 2 },
-  trike:  { url: '../models/Triceratops.glb', facingOffset: Math.PI / 2 }
+  "rex": {
+    "url": "https://models.vinish.dev/dinosaurs/tyrannosaurus-rex.glb",
+    "facingOffset": 1.5707963267948966,
+    "fallback": "../models/T-Rex.glb"
+  },
+  "raptor": {
+    "url": "https://models.vinish.dev/dinosaurs/velociraptor.glb",
+    "facingOffset": 1.5707963267948966,
+    "fallback": "../models/Velociraptor.glb"
+  },
+  "trike": {
+    "url": "https://models.vinish.dev/dinosaurs/triceratops.glb",
+    "facingOffset": 1.5707963267948966,
+    "fallback": "../models/Triceratops.glb"
+  },
+  "stego": {
+    "url": "https://models.vinish.dev/dinosaurs/stegosaurus.glb",
+    "facingOffset": 1.5707963267948966
+  },
+  "brachio": {
+    "url": "https://models.vinish.dev/dinosaurs/brachiosaurus.glb",
+    "facingOffset": 1.5707963267948966
+  },
+  "anky": {
+    "url": "https://models.vinish.dev/dinosaurs/ankylosaurus.glb",
+    "facingOffset": 1.5707963267948966
+  },
+  "para": {
+    "url": "https://models.vinish.dev/dinosaurs/parasaurolophus.glb",
+    "facingOffset": 1.5707963267948966
+  },
+  "flyer": {
+    "url": "https://models.vinish.dev/dinosaurs/pteranodon.glb",
+    "facingOffset": 1.5707963267948966
+  }
 };
 const TARGET_MODEL_HEIGHT = 1.6; // altura "unitaria" antes de escalar por el radio de cada nivel
 
@@ -1089,29 +1121,13 @@ const realModelCache = {}; // variant -> { scene, animations, normalizeScale, gr
 const gltfLoader = new GLTFLoader();
 let realModelsReady = false;
 
-function loadRealModel(variant) {
-  const cfg = REAL_MODEL_CONFIG[variant];
-  return new Promise((resolve, reject) => {
-    gltfLoader.load(cfg.url, (gltf) => {
-      // Importante: recién cargado, las matrices de la jerarquía (huesos incluidos)
-      // todavía no se han calculado (siguen en su valor inicial); sin esto, Box3
-      // da un tamaño completamente incorrecto.
-      gltf.scene.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(gltf.scene);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const normalizeScale = TARGET_MODEL_HEIGHT / Math.max(size.y, 0.001);
-      realModelCache[variant] = {
-        scene: gltf.scene,
-        animations: gltf.animations,
-        normalizeScale,
-        groundOffset: -box.min.y * normalizeScale
-      };
-      resolve();
-    }, undefined, reject);
-  });
+function loadRealModel(variant){
+ const cfg=REAL_MODEL_CONFIG[variant];
+ return new Promise((resolve,reject)=>{
+ const accept=gltf=>{gltf.scene.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(gltf.scene),size=box.getSize(new THREE.Vector3());const normalizeScale=variant==='flyer'?5.2/Math.max(size.x,size.z,.001):Math.min(1.6/Math.max(size.y,.001),5.8/Math.max(size.x,size.z,.001));realModelCache[variant]={scene:gltf.scene,animations:gltf.animations,normalizeScale,groundOffset:-box.min.y*normalizeScale};resolve();};
+ gltfLoader.load(cfg.url,accept,undefined,()=>cfg.fallback?gltfLoader.load(cfg.fallback,accept,undefined,reject):reject(new Error('Model unavailable '+variant)));
+ });
 }
-
 function preloadRealModels() {
   return Promise.allSettled(Object.keys(REAL_MODEL_CONFIG).map(loadRealModel));
 }
@@ -1156,8 +1172,8 @@ function buildRealPlayerModel(variant, radius, skinConfig) {
   group.scale.setScalar(radius);
 
   const mixer = new THREE.AnimationMixer(modelRoot);
-  const walkClip = cached.animations.find((c) => c.name.toLowerCase().includes('walk')) || cached.animations[0];
-  const idleClip=cached.animations.find(c=>/idle|stand/i.test(c.name));const runClip=cached.animations.find(c=>/run|sprint/i.test(c.name));
+  const walkClip = cached.animations.find((c) => /walk|flap/i.test(c.name)) || cached.animations[0];
+  const idleClip=cached.animations.find(c=>/idle|stand|glide/i.test(c.name));const runClip=cached.animations.find(c=>/run|sprint/i.test(c.name));
   const idleAction=idleClip&&idleClip!==walkClip?mixer.clipAction(idleClip):null,runAction=runClip&&runClip!==walkClip?mixer.clipAction(runClip):null;
   if(idleAction)idleAction.play().setEffectiveWeight(0);if(runAction)runAction.play().setEffectiveWeight(0);
   let action = null;
@@ -2209,6 +2225,7 @@ function animateDino(entityMesh, wobble, radius, baseHeight) {
 }
 
 function syncScene(dt) {
+  const activeVariant=PLAYER_LEVELS[player.level].flying?'flyer':SPECIES[selectedSpecies].variant;if(player.mesh&&!player.mesh.isRealModel&&realModelCache[activeVariant])rebuildPlayerMesh();
   frontier.update(worldX(player.x),worldZ(player.y),world.active()&&!world.arena());
   const levelDef = PLAYER_LEVELS[player.level];
 
