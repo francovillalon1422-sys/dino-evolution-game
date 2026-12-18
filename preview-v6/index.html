@@ -461,7 +461,7 @@
 
   <!-- Pantalla de inicio -->
   <div id="start-screen" class="overlay">
-    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V7 · JURASSIC ECOSYSTEM</p>
+    <h1>REX EVOLUTION</h1><p style="color:#9bdcb5;letter-spacing:2px;font-size:13px;font-weight:700">PREHISTORIC WORLD · V7.1 · GENERATIONS</p>
     <div class="menu-spacer" aria-hidden="true"></div><p>Elige tu especie y modo de juego. Domina la arena clásica o explora un ecosistema prehistórico con necesidades, clima y evolución por especie.</p>
 
     <div id="species-picker">
@@ -545,6 +545,7 @@ import { createWorld } from './js/world.js';
 import { createVisuals } from './js/visuals.js';
 import { makeTerrain,createSoundscape } from './js/terrain.js';
 import {createFrontier} from './js/frontier.js';
+import {growth,familyStep} from './js/generations.js';
 import {enemyHP,attackDamage,incomingDamage,hitPlayer} from './js/progression.js';
 import { CATALOG, AQUATIC, FLYING } from './js/catalog.js';
 
@@ -1445,6 +1446,10 @@ let shakeTime = 0, shakeMag = 0;
 let wantDash = false; // se activa una vez por pulsación de ESPACIO/botón de mordisco
 let rivalActive = false, rivalSpawnTimer = 0;
 const MAX_ENEMIES = 20;
+const wildNests=[];
+function removeWildNest(n){if(n.mesh){scene.remove(n.mesh);disposeObject3D(n.mesh)}}
+function makeWildNest(n){const g=new THREE.Group();const ring=new THREE.Mesh(new THREE.TorusGeometry(1.3,.22,6,16),new THREE.MeshStandardMaterial({color:0x80603a}));ring.rotation.x=-Math.PI/2;g.add(ring);for(let i=0;i<3;i++){const egg=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),new THREE.MeshStandardMaterial({color:0xe5d8ad}));egg.scale.y=1.45;egg.position.set(Math.cos(i*2.1)*.48,.3,Math.sin(i*2.1)*.48);g.add(egg)}g.position.set(worldX(n.x),baseAt(n.x,n.y)+.12,worldZ(n.y));scene.add(g);n.mesh=g}
+function birthWild(n){const a=n.parent,def=ENEMY_TYPES[a.type],radius=def.radius*growth(0),mesh=buildNPC(a.species,radius,def.level,a.tint);scene.add(mesh.group);enemies.push({type:a.type,species:a.species,tint:a.tint,x:n.x,y:n.y,vx:0,vy:0,angle:0,wobble:0,mesh,radius,adultRadius:def.radius,age:0,parent:a,hp:Math.round(enemyHP(def.level)*.4),maxHP:Math.round(enemyHP(def.level)*.4)});spawnFloatingText(n.x,n.y,'¡Nueva cría!')}
 const MAX_LIVES = 3;
 const COMBO_WINDOW = 2.2; // segundos para mantener viva una racha de combo
 
@@ -1462,6 +1467,7 @@ for (let i = 0; i < TRAIL_LENGTH; i++) {
 }
 
 function clearDynamicSceneObjects() {
+  for(const n of wildNests)removeWildNest(n);wildNests.length=0;
   if (player && player.mesh) disposePlayerMesh(player.mesh);
   for (const e of (enemies || [])) { disposePlayerMesh(e.mesh); }
   for (const p of (pickups || [])) { disposeObject3D(p.mesh.group); scene.remove(p.mesh.group); }
@@ -1946,7 +1952,8 @@ function update(dt) {
     world.steer(e,enemies,player,enemyDef,ENEMY_TYPES,dt);
     e.x += e.vx * dt;
     e.y += e.vy * dt;
-    e.wobble += dt * 6;
+    e.wobble += dt * Math.min(6,Math.hypot(e.vx,e.vy)*1.2);
+    if(e.adultRadius){const old=e.maxHP;e.radius=e.adultRadius*growth(e.age??0);e.mesh.group.scale.setScalar(e.radius);e.maxHP=Math.round(enemyHP(enemyDef.level)*growth(e.age??0));e.hp=Math.min(e.maxHP,e.hp+Math.max(0,e.maxHP-old));}
 
     if (!enemyDef.isRival && ((!world.active()||world.arena())?(e.x < -margin || e.x > ARENA_WIDTH + margin || e.y < -margin || e.y > ARENA_DEPTH + margin):(!e.ally&&dist(player,e)>54))) {
       disposePlayerMesh(e.mesh);
@@ -1984,6 +1991,7 @@ function update(dt) {
     }
   }
 
+  if(world.active()&&!world.arena())familyStep(wildNests,enemies,dt,{limit:MAX_ENEMIES,createNest:makeWildNest,removeNest:removeWildNest,birth:birthWild});
   world.hunt(enemies,ENEMY_TYPES,dt,(e)=>{
     const i=enemies.indexOf(e); if(i<0)return;
     disposePlayerMesh(e.mesh);enemies.splice(i,1);
